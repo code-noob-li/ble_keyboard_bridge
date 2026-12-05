@@ -1,0 +1,21 @@
+--- a/libraries/BLE/src/BLEService.cpp
++++ b/libraries/BLE/src/BLEService.cpp
+@@ -260,13 +260,10 @@ void BLEService::addCharacteristic(BLECharacteristic *pCharacteristic) {
+   // Check that we don't add the same characteristic twice.
+   BLECharacteristic *pExisting = m_characteristicMap.getByUUID(pCharacteristic->getUUID());
+   if (pExisting != nullptr) {
+     log_w("<< Adding a new characteristic with the same UUID as a previous one");
+   }
+ 
+-#if defined(CONFIG_NIMBLE_ENABLED)
+-  if (pExisting != nullptr) {
+-    pExisting->m_removed = 0;
+-  } else
+-#endif
+-  {
++  // PATCHED: allow several characteristics with the same UUID.
++  {
+     // Remember this characteristic in our map of characteristics.  At this point, we can lookup by UUID
+     // but not by handle.  The handle is allocated to us on the ESP_GATTS_ADD_CHAR_EVT.
+     m_characteristicMap.setByUUID(pCharacteristic, pCharacteristic->getUUID());
+   }
