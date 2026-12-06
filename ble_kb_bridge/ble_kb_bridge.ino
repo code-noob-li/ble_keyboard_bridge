@@ -15,7 +15,7 @@
  *          以及 GPIO48 的 WS2812B 彩灯（本固件负责控制）
  * ----------------------------------------------------------------------------
  *  Arduino-ESP32 3.3.12（NimBLE 后端）。依赖库：仅 U8g2。
- *  板设置见同目录《编译上传说明.md》。
+ *  板设置见 docs/build-and-flash.md（同仓库）。
  * ============================================================================
  */
 
@@ -35,6 +35,7 @@
 #include <USBHostHIDKeyboard.h>
 
 #include "esp_sleep.h"
+#include "esp_system.h"   /* esp_reset_reason()：启动日志打复位原因，排查「莫名重启」 */
 #include "esp_bt.h"
 
 /* ==========================================================================
@@ -56,8 +57,20 @@
 #define OLED_I2C_HZ 400000
 #define OLED_ADDR 0x3C
 
+/* ---------- 状态灯（板载 WS2812B，GPIO48）亮度 ---------- */
+/* 0~255。这颗灯是单点纯色光源，正面盯着非常刺眼：
+ *   绿通道满亮(255)约 1100 mcd，48/255 就有约 200 mcd —— 比普通指示灯亮一个量级。
+ * 2026-12-07 用户反馈「连上蓝牙 + 键盘后那颗绿灯伤眼睛」，所以把**常亮绿**压到 12/255：
+ *   光强约 1/4（200 → 50 mcd）、电流 1/4（3.8 → 0.9 mA），肉眼明显柔和但隔着桌面仍看得见。
+ * 还嫌亮就 8 或 6；想更醒目改 16~24。换算表见 tools/calc_rgb_and_inrush.py 的 A 段。
+ * 另外两个状态（广播蓝 / 键盘没挂上的橙）默认沿用原值，要一起压暗就改下面三个数。 */
+#define RGB_LV_CONN 12    /* 已连接蓝牙 + 键盘已挂上：绿色常亮（原 48） */
+#define RGB_LV_ADV 96     /* 广播中：蓝色呼吸的峰值 */
+#define RGB_LV_NOKB_R 64  /* 已连接但键盘没挂上：橙色 -> 红分量 */
+#define RGB_LV_NOKB_G 28  /*                       绿分量 */
+
 /* ---------- OLED ---------- */
-#define OLED_FLIP 0        /* 1 = 屏幕转 180 度（装反了改这里） */
+#define OLED_FLIP 1        /* 1 = 屏幕转 180 度（装反了改这里） */
 #define OLED_CONTRAST 0x30 /* 亮度 0x00~0xFF，默认 0xCF；这里压到 0x30（约 19%） */
 #define OLED_FRAME_MS 120  /* 主界面约 8fps（比原来的 10fps 还慢一点，给蓝牙让路） */
 
@@ -315,9 +328,9 @@ static void serviceRgb() {
 
   switch (g_rgbMode) {
     case RGB_OFF:   setRgb(0, 0, 0); break;
-    case RGB_ADV:   setRgb(0, 0, breathe(now, 96)); break;   /* 蓝 */
-    case RGB_CONN:  setRgb(0, 48, 0); break;                 /* 绿 */
-    case RGB_NOKB:  setRgb(64, 28, 0); break;                /* 橙 */
+    case RGB_ADV:   setRgb(0, 0, breathe(now, RGB_LV_ADV)); break;                  /* 蓝 */
+    case RGB_CONN:  setRgb(0, RGB_LV_CONN, 0); break;                               /* 绿（已压暗） */
+    case RGB_NOKB:  setRgb(RGB_LV_NOKB_R, RGB_LV_NOKB_G, 0); break;                 /* 橙 */
     default:        break;
   }
 }
@@ -352,7 +365,7 @@ static void oledSetPower(bool on) {
 
 /* ==========================================================================
  *  像素小宠物 / 桌面背景精灵
- *  由 esp32s3/make_pet_sprites.py 从 ASCII 像素稿生成：猫的左半边镜像成 24 列，
+ *  由 tools/make_pet_sprites.py 从 ASCII 像素稿生成：猫的左半边镜像成 24 列，
  *  位图按 U8g2 的 XBM 布局（每行 LSB 在左）。想改形象就改脚本重新生成。
  *  - PET_SLEEP：睡着（含收起的爪子、闭眼）
  *  - PET_WALK ：醒着（睁眼），最后一行留空——走路的前爪由代码交替画，才迈得开
@@ -906,6 +919,37 @@ void setup() {
 
   Serial.println();
   Serial.println("=== ble_kb_bridge (USB keyboard -> BLE HID) ===");
+
+  /* ---- 复位原因 ----
+   * 排查「拨一下钮子开关、板子自己重启了」这类问题就看这一行：
+   *   POWERON   = 电源真断过（IP5306 输出被浪涌拖垮/保护打嗝）——冷启动
+   *   BROWNOUT  = 3.3V 轨跌破 ~2.8V（欠压检测器，电源被瞬间拉低）
+   *   SW        = 代码里的 esp_restart()（只有「长按 BOOT 3s」和「串口发 c」两处）
+   *   DEEPSLEEP = 深睡唤醒（本项目靠 SW2 断电冷启动，正常不会出现）
+   * 其余取值见 esp_reset_reason_t。 */
+  {
+    const char *rr = "UNKNOWN";
+    switch (esp_reset_reason()) {
+      case ESP_RST_UNKNOWN:    rr = "UNKNOWN";     break;
+      case ESP_RST_POWERON:    rr = "POWERON";     break;
+      case ESP_RST_EXT:        rr = "EXT_PIN";     break;
+      case ESP_RST_SW:         rr = "SW_RESTART";  break;
+      case ESP_RST_PANIC:      rr = "PANIC";       break;
+      case ESP_RST_INT_WDT:    rr = "INT_WDT";     break;
+      case ESP_RST_TASK_WDT:   rr = "TASK_WDT";    break;
+      case ESP_RST_WDT:        rr = "WDT";         break;
+      case ESP_RST_DEEPSLEEP:  rr = "DEEPSLEEP";   break;
+      case ESP_RST_BROWNOUT:   rr = "BROWNOUT";    break;
+      case ESP_RST_SDIO:       rr = "SDIO";        break;
+      case ESP_RST_USB:        rr = "USB";         break;
+      case ESP_RST_JTAG:       rr = "JTAG";        break;
+      case ESP_RST_EFUSE:      rr = "EFUSE";       break;
+      case ESP_RST_PWR_GLITCH: rr = "PWR_GLITCH";  break;
+      case ESP_RST_CPU_LOCKUP: rr = "CPU_LOCKUP";  break;
+      default:                 rr = "UNKNOWN";     break;
+    }
+    Serial.printf("[boot] reset reason = %s\n", rr);
+  }
 
   /* ---- RGB 先亮蓝色，表示「上电了」 ---- */
   setRgb(0, 0, 96);

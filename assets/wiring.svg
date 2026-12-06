@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2040" height="1120" viewBox="-360 0 2040 1120">
   <title>ESP32-S3 键盘改蓝牙 · 接线原理图（3PDT 9脚3档 · 保留原母座 · 只截3线）</title>
-  <desc>无线(A)：电池 5V + ESP32 USB Host → BLE HID；中位：全断；有线(B)：PC 经原 Type-C 母座直连键盘。只断 VBUS/D+/D− 三根，CC1/CC2 补 2×5.1k，GND 不切。OLED 状态屏接 3V3/GND/GPIO9/GPIO8。板子供电：IP5306 → SS24 → SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口 USB 可单独供电烧录。</desc>
+  <desc>无线(A)：电池 5V + ESP32 USB Host → BLE HID；中位：全断；有线(B)：PC 经原 Type-C 母座直连键盘。只断 VBUS/D+/D− 三根，CC1/CC2 补 2×5.1k，GND 不切。OLED 状态屏接 3V3/GND/GPIO9/GPIO8。板子供电：IP5306 → SS24 → SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口 USB 可单独供电烧录。IP5306 的 5V OUT 节点另并一颗 560µF / 6.3V 固态（储能），抑制拨到 A 档时键盘侧 47µF 的合闸浪涌。</desc>
   <defs>
     <g id="gnd" stroke="#555" stroke-width="2" fill="none">
       <line x1="0" y1="0" x2="0" y2="6"/>
@@ -275,6 +275,17 @@
     <circle cx="200" cy="500" r="4" fill="#d32f2f"/>
     <path d="M200,500 L520,500 L520,320 L560,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
 
+    <!-- ===== 新增：560µF 储能，并在 IP5306 的 5V OUT（SS24 之前，与 SW1 A1 同一节点） ===== -->
+    <path d="M200,500 L150,500" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <path d="M150,500 L150,506" stroke="#d32f2f" stroke-width="2.5" fill="none"/>
+    <line x1="134" y1="506" x2="166" y2="506" stroke="#d32f2f" stroke-width="3"/>
+    <line x1="134" y1="516" x2="166" y2="516" stroke="#d32f2f" stroke-width="3"/>
+    <path d="M150,516 L150,530" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="150" y="530"/>
+    <text x="128" y="503" text-anchor="end" font-size="10" font-weight="bold" fill="#c62828">560µF / 6.3V 固态</text>
+    <text x="128" y="516" text-anchor="end" font-size="9" fill="#777">并在 5V OUT ↔ GND</text>
+    <text x="128" y="529" text-anchor="end" font-size="9" fill="#c62828">★ 新增（储能）</text>
+
     <!-- ===== 走线：ESP32 D± → SW1 A 掷 ===== -->
     <path d="M440,180 L560,180" stroke="#1565c0" stroke-width="3" fill="none"/>
     <path d="M440,250 L560,250" stroke="#2e7d32" stroke-width="3" fill="none"/>
@@ -330,5 +341,6 @@
     <text x="40" y="1028" font-size="13" fill="#555">★ 烧录走 CH343 口；固件接管原生口后该口不再出现在设备管理器（正常现象）。C 公头焊线板 VBUS 焊盘悬空 NC。</text>
     <text x="40" y="1054" font-size="13" fill="#555">★ 充电只用 IP5306 独立充电口接 5V/2A 充电头；IP5306 硬抽约 2A，绝不用 PC 数据口充。电池没电时 B 档仍有线可用。</text>
     <text x="40" y="1080" font-size="13" fill="#555">★ PTC 0.5A：壳内 30–35℃ 时 Ihold 约 0.44–0.48A，但带载自热会再顶高；先量 RGB 全开电流，超标就「无线关背光」或换 1.1A（README 4.14 / 4.17）。</text>
+    <text x="40" y="1106" font-size="13" fill="#c62828">★ 新增储能 C：560µF / 6.3V 固态，并在 IP5306 的 5V OUT ↔ GND（SS24 之前，也就是 SW1 A1 掷的同一个节点）；吸收拨到 A 档时键盘 47µF 的合闸浪涌，避免板子被拖到复位（详见开发记录 §15.7）。</text>
   </g>
 </svg>

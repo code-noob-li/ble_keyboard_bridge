@@ -10,6 +10,10 @@
 > 预览由 `tools/preview_oled.py` 用和固件同一套 U8g2 字库位图、同一套坐标渲染（4 倍放大），
 > 实际屏幕为 1 位黑白 128×32；完整 8 屏分镜见 [`assets/oled_preview.png`](assets/oled_preview.png)。
 
+> **⚠️ 名称与商标声明**：蓝牙设备名 `深度求索定制键盘`、开机屏上的 `Designed by DeepSeek_`，
+> 都是作者**个人自用项目**的命名与致谢，**与「深度求索」/「DeepSeek」品牌及其运营主体没有任何
+> 隶属、合作、授权、赞助或背书关系**，本项目也不是其官方产品。详见 [免责声明](#免责声明)。
+
 ---
 
 ## 目录
@@ -59,6 +63,10 @@
     停手 0.8s 站住、2.5s 后趴回去睡；
 - **热键**：`Ctrl+Alt+PageUp` 开屏，`Ctrl+Alt+PageDown` 关屏（命中帧不转发给 PC）；
 - **RGB 状态灯（WS2812B，GPIO48）**：上电蓝、广播蓝呼吸、连接绿、键盘未挂上橙、深睡前灭；
+  亮度集中在文件头的 `RGB_LV_*` 几个宏里，**常亮绿默认压到 12/255**（48/255 在夜里相当刺眼，
+  见 [`docs/DEVLOG.md` §15.1](docs/DEVLOG.md)）；
+- **启动日志打印复位原因**：`[boot] reset reason = POWERON / BROWNOUT / SW_RESTART / …`，
+  「拨开关后板子自己重启」这类问题看一眼就能分清是掉电、欠压检测，还是代码里调了 `esp_restart()`；
 - **Caps/Num 灯跟随（已实测）**：处理 HID LED 输出报告，并把它转发给 USB 键盘的 `setLeds()`。
   需要先给 **arduino-esp32 3.3.12 的 BLE 库打补丁**（见 [`patches/`](patches/README.md)），
   否则输出报告特征值会被库丢掉；改完 HID 描述符后 Windows 还要删除旧配对重连。
@@ -83,7 +91,7 @@
 | 主控板 | ESP32-S3 开发板 N16R8（ESP32-S3-WROOM-1，16MB Flash + 8MB **Octal** PSRAM，CH340C 串口） |
 | 键盘 | 自改机械键盘（USB 母座保留，只截 VBUS/D+/D− 三根飞线） |
 | OLED | SSD1306 128×32，I2C 400kHz，地址 `0x3C`；SDA=**GPIO8**，SCL/SCK=**GPIO9** |
-| RGB 灯 | 板载 WS2812B，固件按 **GPIO48** 驱动（本板实测未亮，见已知限制） |
+| RGB 灯 | 板载 WS2812B，固件按 **GPIO48** 驱动（实测正常；连接态绿色默认压到 12/255） |
 | USB Host | 板载原生 USB（GPIO19/20），需短接 OTG 供电焊盘 |
 | 电源 | IP5306（常开版）+ 2000mAh 锂电 + SS24 + 自锁总电源按钮 |
 | 切换 | 3PDT 9 脚 3 档开关（无线 / 全断 / 有线） |
@@ -92,6 +100,10 @@
 接线原理图（点击可看原图）：
 
 [![接线原理图](assets/wiring.svg)](assets/wiring.svg)
+
+> **2026-12-07 更新**：图上 IP5306 的 `5V OUT` 节点多并了一颗 **560µF / 6.3V 固态**
+> （接在 SS24 之前，也就是 SW1 A1 掷的同一个节点），用来吸收拨到蓝牙档时键盘侧 47µF 的合闸浪涌，
+> 避免共用 5V 轨被拖垮导致板子复位。前因后果见 [`docs/DEVLOG.md` §15](docs/DEVLOG.md)。
 
 > 另一版 AI 审阅稿：[`assets/qwen-wiring.svg`](assets/qwen-wiring.svg)。
 
@@ -197,7 +209,8 @@ arduino-esp32 3.3.12 的 NimBLE BLE 库会把「与已有特征值同 UUID」的
 │   ├── calc_font_widths.py      # 解析 u8g2_fonts.c，算字宽，确认排得下
 │   ├── check_hid_desc.py        # 校验 HID 报告描述符（长度 / LED 位置）
 │   ├── calc_oled_caps.py        # I2C / OLED / 电容计算
-│   └── calc_ptc_cc.py           # PTC 降额 / Type-C CC 计算
+│   ├── calc_ptc_cc.py           # PTC 降额 / Type-C CC 计算
+│   └── calc_rgb_and_inrush.py   # WS2812 亮度换算 / VBUS 浪涌与 5V 轨跌落余量计算
 ├── patches/                     # arduino-esp32 3.3.12 BLE 库补丁（LED 跟随必须）
 │   ├── README.md                # 为什么需要、怎么打、怎么验证
 │   ├── apply-ble-duplicate-uuid-fix.ps1
@@ -221,6 +234,7 @@ arduino-esp32 3.3.12 的 NimBLE BLE 库会把「与已有特征值同 UUID」的
 | `tools/check_hid_desc.py` | 解析 .ino 里的 HID 描述符，校验报告长度和 LED 输出顺序 | Python 3 |
 | `tools/calc_oled_caps.py` | I2C 上拉/上升时间/电容选型计算 | Python 3 |
 | `tools/calc_ptc_cc.py` | PTC 温度降额、Type-C CC/Rd 计算 | Python 3 |
+| `tools/calc_rgb_and_inrush.py` | WS2812 亮度/电流换算；键盘 VBUS 合闸浪涌、5V 轨跌落余量、所需储能电容/软启动计算 | Python 3 |
 
 `preview_oled.py` / `calc_font_widths.py` 需要 U8g2 源码里的 `u8g2_fonts.c`：
 
@@ -264,8 +278,11 @@ Windows 只在 LED 状态**变化**时下发，刚连上时不会主动推一次
 5. **Caps/Num 灯跟随需要先打 BLE 库补丁**（见 [`patches/`](patches/README.md)）：
    不打的话 arduino-esp32 3.3.12 会把输出报告特征值丢掉（句柄 `0xFFFF`），Windows 就永远不下发灯态；
    补丁后还要在 Windows 里删除旧配对重连；
-6. **板载 WS2812 状态灯**：固件按 GPIO48 驱动，但这块板实测不亮，疑似实际引脚不是 48，
-   未最终确认；不影响键盘与 OLED 功能；
+6. **拨 3PDT 到蓝牙档时可能让板子复位**（硬件层面，固件避免不了）：键盘 VBUS 上并着约 47µF，
+   而板子和键盘共用 IP5306 那颗 5V 轨（板子经 SS24 + 总电源开关），合闸瞬间的浪涌可能把 IP5306
+   拖进过流保护 → 整条轨掉一下 → 冷启动。缓解办法（IP5306 输出并 470~1000µF、键盘 VBUS 加
+   P-MOS 软启动）和实测数据见 [`docs/DEVLOG.md` §15](docs/DEVLOG.md)；开机日志的
+   `[boot] reset reason` 可用来判断这次是掉电还是代码重启；
 7. **红色电源灯、CH340 收发蓝灯不可控**：前者硬连 3.3V，后者由串口数据驱动；
 8. **OLED 第三屏第二行 126px**：接近 128px 屏宽上限，两侧各 1px 余量；
 9. **不是安全产品**：没有安全元件；BLE 链路有加密，但不要用它输入高敏感信息。
@@ -274,6 +291,13 @@ Windows 只在 LED 状态**变化**时下发，刚连上时不会主动推一次
 
 ## 免责声明
 
+- **名称 / 商标：本项目与 DeepSeek 公司没有任何关系。** 蓝牙设备名 `深度求索定制键盘`、
+  开机屏上的 `Designed by DeepSeek_`、以及文档里出现的「DeepSeek」字样，全部只是作者
+  **个人自用项目**的命名与致谢（致谢指的是编写过程中使用过的 AI 编程工具），**不代表本项目与
+  「深度求索」/「DeepSeek」品牌及其运营主体存在任何隶属、合作、授权、赞助、背书或商业往来**，
+  本项目也**不是**其官方产品或官方开源项目。相关名称、商标、商号、Logo 归各自权利人所有；
+  本项目仅作个人学习与娱乐用途的指代，**不用于任何商业用途**，也不用于暗示官方关联。
+  若权利人认为上述使用不妥，请联系作者，会立即更名并移除相关字样。
 - 本项目是**个人自用 / 实验性质**的硬件改造，按 **“现状”（AS IS）** 提供，不附带任何明示或暗示的担保，
   包括但不限于适销性、特定用途适用性和不侵权担保。
 - **硬件改造有风险**：涉及锂电池、IP5306 升压、USB 飞线、焊接；本机版本取消了 PTC，键盘 VBUS 直连 5V 轨，
@@ -307,7 +331,9 @@ Windows 只在 LED 状态**变化**时下发，刚连上时不会主动推一次
   （DeepSeek Harness，模型 `deepseek-flash`）参与；
 - **硬件方案、接线、实测验证和最终取舍由作者确认**；AI 给出的结论都经过人工审查，并在实物上跑过；
 - AI 输出**不保证完全正确**，尤其是涉及电气安全、法规和第三方协议细节的部分，请自行复核；
-- 开机动画第三屏的 `Designed by DeepSeek_` 是对这一协作方式的署名；
+- 开机动画第三屏的 `Designed by DeepSeek_` 是对这一协作方式的署名，**不代表与 DeepSeek 公司有任何关联**
+  （见 [免责声明](#免责声明)）；不想显示可改 `.ino` 里第三屏的文案；
+- 蓝牙名 `深度求索定制键盘` 同理，只是作者自用的命名；改 `DEVICE_NAME` 即可改成别的名字；
 - 仓库中的 `docs/DEVLOG.md` 保留了当时的判断过程（包括被推翻的结论），便于追溯。
 
 ---
@@ -330,3 +356,8 @@ Windows 只在 LED 状态**变化**时下发，刚连上时不会主动推一次
   在 NimBLE 下会丢弃同 UUID（0x2A4D）的第二个 Report 特征值，导致 LED 输出报告没进 GATT 表；
   仓库新增 `patches/`，并把 report map 顺序、Protocol Mode 初值一并修正。另加入
   「长按 BOOT 3 秒 / 串口 `c` 清空 BLE 绑定」的配对恢复手段。
+- **2026-12-07**：**状态灯常亮绿压暗**（48 → 12/255，`RGB_LV_*` 可调）；启动日志新增
+  `[boot] reset reason = ...`，用来区分「掉电 / 欠压复位」和「代码 `esp_restart()`」。
+  `docs/DEVLOG.md` 新增 §14（接线时 5V 误入 GPIO14 的事件与验证）和 §15（「拨 3PDT 到蓝牙档
+  板子自己重启」的完整根因：键盘 VBUS 输入电容浪涌打在共用 5V 轨上，以及缓解方案与实测数据）。
+  新增工具 `tools/calc_rgb_and_inrush.py`。

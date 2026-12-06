@@ -6,7 +6,7 @@
 > 文中提到的《固件开发记录.md》在本仓库里就是 [`DEVLOG.md`](DEVLOG.md)。
 
 > 配套固件：`ble_kb_bridge/ble_kb_bridge.ino`（Arduino IDE 里必须保持「文件夹名 = .ino 文件名」）
-> 建立：2026-12-04 晚。开发过程与决策依据见 `固件开发记录.md`，硬件方案见 `README.md`。
+> 建立：2026-12-04 晚。开发过程与决策依据见 `DEVLOG.md`，硬件方案见 `README.md`。
 
 ---
 
@@ -63,7 +63,7 @@
 > .\patches\apply-ble-duplicate-uuid-fix.ps1 -Core "F:\arduinodata\packages\esp32\hardware\esp32\3.3.12"
 > ```
 >
-> 原理和验证见 `固件开发记录.md` **§13**，或仓库里的 `patches/README.md`。
+> 原理和验证见 `DEVLOG.md` **§13**，或仓库里的 `patches/README.md`。
 
 ## 2. 编译 / 上传
 
@@ -76,6 +76,7 @@
 
 ```
 === ble_kb_bridge (USB keyboard -> BLE HID) ===
+[boot] reset reason = POWERON
 [oled] SSD1306 found at 0x3C
 [usb] host ready, waiting for keyboard
 [ble] tx power: default=3dBm adv=3dBm (expect +3dBm)
@@ -84,6 +85,7 @@
 ```
 
 > `output handle` 不是 `0xffff` 就说明 BLE 库补丁生效了。
+> 烧录后第一次启动报 `POWERON` 是正常的（esptool 用 RTS 拉 EN 复位，芯片就当掉电重启）。
 
 关键自检点：
 
@@ -93,6 +95,7 @@
 | `[oled] SSD1306 found` | 有 | 出 `not found` → §6.4 |
 | `[usb] host ready` | 有 | 出 `USBHost.begin() FAILED` → 板设置里 USB Mode 没选 OTG |
 | `advertising as ...` | 有 | 没有 → BLE 起不来（内存/核心版本） |
+| `[boot] reset reason` | 刚烧录/刚上电是 `POWERON` | `SW_RESTART` → 代码里调的 `esp_restart()`（只来自长按 BOOT 3s 或串口 `c`）；`BROWNOUT` → 3.3V 被拉低，见 §6.11 |
 
 ---
 
@@ -145,21 +148,25 @@
   - 想再看串口，把 `DEBUG_LED_OUT` 临时改 1，会打印 `[led] PC out:`。
 
 ### 4.5 状态灯（GPIO48 WS2812）
-| 状态 | 灯 |
-|---|---|
-| 刚上电 | 蓝（常亮一下） |
-| 广播中 | 蓝色呼吸 |
-| 已连接 + 键盘挂上 | 绿色 |
-| 已连接但键盘没挂上 | 橙色 |
-| 深睡前 | 灭 |
+| 状态 | 灯 | 亮度（0~255） |
+|---|---|---|
+| 刚上电 | 蓝（常亮一下） | 96 |
+| 广播中 | 蓝色呼吸 | 峰值 `RGB_LV_ADV` = 96 |
+| 已连接 + 键盘挂上 | 绿色 | `RGB_LV_CONN` = **12**（原 48，夜里太刺眼） |
+| 已连接但键盘没挂上 | 橙色 | `RGB_LV_NOKB_R/G` = 64/28 |
+| 深睡前 | 灭 | — |
 
+> 觉得还亮就把 `RGB_LV_CONN` 降到 8 或 6；想更醒目改 16~24。
+> 换算表（光强/电流/1m 处照度）跑 `python tools/calc_rgb_and_inrush.py`。
+>
 > 板载另外两个蓝灯是 **CH340 的串口收/发指示灯**，有串口数据就闪，**固件控制不了**。
 > 红色电源灯硬连 3.3V，也控制不了，只有钮子开关断电才灭。
 
 ### 4.6 深睡
 - 默认 5 分钟。要快速验就把 `IDLE_SLEEP_MS` 临时改成 `30UL * 1000UL` 重新上传。
 - 现象：断连 5 分钟后 RGB 灭、屏灭、串口停住（`[pow] BLE idle 5 min -> deep sleep`）。
-- 唤醒：钮子开关**断电再上电**。深睡时按键盘按键、插拔 USB 都唤不醒（本来就没配唤醒源）。
+- 唤醒：按**总电源按钮**（接在板 VIN 那一路）断电再上电，**不是**那个 3PDT 钮子开关——
+  钮子只切键盘的 VBUS/D±，板子的 3.3V 照样供电。深睡时按键盘按键、插拔 USB 都唤不醒（本来就没配唤醒源）。
 
 ### 4.7 OLED：开机动画 + 主界面
 **上电三屏（仿 Linux 启动，总 4.8s，不阻塞 BLE/USB）：**
@@ -197,9 +204,12 @@
 | `BLE_SELFTEST_TYPING` | `0` | 1 = 每次订阅后自动敲一个 `a` 做握手确认。**正式版必须 0** |
 | `BLE_DIAG` | `0` | 1 = 每 3 秒打一次链路诊断（间隔/RSSI/计数），并**禁用 5 分钟深睡**。正式版必须 0 |
 | `RGB_LED_PIN` | `48` | 板载 WS2812 |
+| `RGB_LV_CONN` | `12` | 已连接+键盘挂上时的**绿色常亮**亮度（原 48，压暗为护眼） |
+| `RGB_LV_ADV` | `96` | 广播中蓝色呼吸的峰值亮度 |
+| `RGB_LV_NOKB_R` / `RGB_LV_NOKB_G` | `64` / `28` | 已连接但键盘没挂上时的橙色 |
 | `OLED_SDA` / `OLED_SCL` | `8` / `9` | I2C 引脚 |
 | `OLED_CONTRAST` | `0x30` | 屏亮度（0x00~0xFF，出厂默认 0xCF） |
-| `OLED_FLIP` | `0` | 1 = 转 180° |
+| `OLED_FLIP` | `1` | 1 = 转 180°（装反了改这里；出厂这块屏是反装的，所以默认 1） |
 | `OLED_FRAME_MS` | `120` | 主界面帧间隔（约 8fps，比原来的 10fps 更省） |
 | `BOOT_SCREEN1_MS` / `BOOT_SCREEN2_MS` | `1000` / `1000` | 开机动画前两屏时长 |
 | `BOOT_BLINK_ON_MS` / `BOOT_BLINK_OFF_MS` / `BOOT_BLINK_TIMES` | `350` / `350` / `3` | 第三屏下划线慢闪节奏 |
@@ -253,7 +263,7 @@
 - ✅ **2026-12-04 已确诊并修复**：是 NimBLE 后端 `getConnectedCount()` 恒为 0，
   导致 `BLECharacteristic::notify()` 在门禁处**静默丢弃**所有报告。
   现已改为 `ble_gatts_notify_custom()` 原生发包（`BLE_RAW_NOTIFY=1`）。
-  完整证据链见 `固件开发记录.md` **§9**。
+  完整证据链见 `DEVLOG.md` **§9**。
 - 如果你关掉了 `BLE_RAW_NOTIFY` 又复现，第一件事是把它改回 `1`。
 - 另一条排除项：`BLE_REPORT_ID_PREFIX`（默认 0 = 不带 Report ID）。
   **实测 Windows 完全接受 8 字节裸报告**，不需要改。
@@ -291,6 +301,38 @@
 5. 如果句柄正常、配对成功、灯还是不跟：把 `DEBUG_LED_OUT` 改 1，看按 Caps 时有没有
    `[led] PC out:`；没有就是 Windows 这一版蓝牙栈不发（只能接受或做伴生程序），
    有但灯不亮则是这把键盘不响应 USB SET_REPORT（`LED_SELFTEST=1` 可单独验证）。
+
+### 6.11 拨钮子开关到蓝牙档，板子像被按了 BOOT 一样重启
+
+**先定性**：看启动日志第二行 `[boot] reset reason = ...`
+
+| 打印 | 含义 | 结论 |
+|---|---|---|
+| `POWERON` | 电源真断过 | 电源被拖垮（最常见），看下面 |
+| `BROWNOUT` | 3.3V 轨跌破约 2.8V | 同上，被拉低但没完全掉电 |
+| `SW_RESTART` | 代码里 `esp_restart()` | 只来自「长按 BOOT 3 秒」或「串口发 `c`」，不是开关干的 |
+
+**根因（这块板实测）**：键盘 VBUS 上并着约 47µF 输入电容，而板子和键盘共用 IP5306 那颗 5V 轨
+（板子经 SS24 + 总电源开关）。开关合闸瞬间等于把空电容直接并在 5V 上，峰值电流几十安，
+可能触发 IP5306 的过流/短路保护 → 整条轨掉一下 → 板子冷启动。
+
+**怎么确认**：
+
+1. 断开 SW2、只用 USB 给板子供电，再拨开关——不重启就说明"键盘和板子共用了同一条 5V 轨"这个判断成立；
+2. 把键盘 USB 头拔掉再拨——不重启就说明是键盘侧电容的浪涌；
+3. 开关停在**中位**时板子还活着 → 板子电源独立于开关，走的是上面的共轨路径。
+
+**缓解（都要动硬件，固件不管这个）**：
+
+| 办法 | 效果 | 代价 |
+|---|---|---|
+| IP5306 5V OUT 与 GND 之间并 **470~1000µF** 储能电容 | 消除塌陷 → 不重启 | 至少 2 个脚；560µF 时塌陷约 0.4V，够用 |
+| 键盘 VBUS 串 **P-MOS 软启动**（栅极 100k 到地 + 1µF 到源极，约 100ms 缓升） | 连浪涌本身一起消掉 | 3 脚 MOS + 2 个贴片件 |
+| 装回 **PTC 0.5~1Ω** | 峰值从 85A 降到约 9A，但不一定根治 | 稳态掉 0.2~0.4V，键盘电压变边缘 |
+| 改操作顺序：**先关总电源 → 拨档 → 再开** | 只是看不到重启，浪涌仍在 | 每次切档都要重连蓝牙 |
+
+> 详细数据（峰值电流、塌陷量、能量、接触电阻磨损）和推导见
+> [`DEVLOG.md` §15](DEVLOG.md)，计算脚本 `tools/calc_rgb_and_inrush.py`。
 
 ## 6b. CLI 编译 / 烧录（不点 IDE 界面）
 
@@ -352,10 +394,12 @@ $p.Close(); $buf
      Report 特征值，output 报告没进 GATT 表（句柄 `0xFFFF`）；
    - 补丁 + report map 顺序 + Protocol Mode 0x01 三者都到位后，Windows 10 实测可用；
    - 补丁后 Windows 仍需删除旧配对重连；配对失败时用 BOOT 长按 / 串口 `c` 清 ESP32 绑定；
-   - 详见 `固件开发记录.md` **§13** 和仓库 `patches/`。
+   - 详见 `DEVLOG.md` **§13** 和仓库 `patches/`。
 9. **延迟**：Windows 给的连接间隔是 15ms（固件已主动请求 7.5ms）。实测 RSSI 在 −35 ~ −78 dBm 之间跳动，
    信号一般，重传会带来延迟抖动。想压延迟：① 确认 `DEBUG_DUMP_REPORTS = 0`（一条串口日志 ≈5ms）；
    ② 给 ESP32 天线让出空间（别被电池/金属挡住）。
+10. **拨 3PDT 到蓝牙档可能让板子复位**：键盘 VBUS 的输入电容浪涌打在共用的 5V 轨上（硬件层面，
+   固件管不了）。识别方法和缓解办法见 §6.11。深睡时靠这个"顺带"唤醒是**不可靠的副作用**，别当功能用。
 
 ---
 
@@ -364,7 +408,10 @@ $p.Close(); $buf
 - **编译 / 烧录**：2026-12-04 起已实测可全程命令行完成（见 §6b），不需要点 IDE 界面；
   板子的自动复位电路正常，**不用按 BOOT**。构建目录固定用 `F:\ai-code\_esp32build\ble_kb_bridge`
   （首次全量 ~10 分钟，之后增量约 **46 秒**，目录别删）。
-- **剩余待办**：见 `固件开发记录.md` **§8.4**（现在只剩板载 WS2812 不亮；键盘 Caps/Num 灯已修好）。
-- 你测的时候只要把串口里 `[usb]` / `[hk]` / `[ble]` / `[oled]` / `[led]` 那几行贴回来，我照着调。
+- **剩余待办**：见 [`DEVLOG.md`](DEVLOG.md) **§8.4**（板载 WS2812 已确认正常、键盘 Caps/Num 灯已修好；
+  剩下的都是硬件侧的小事，见 §15）。
+- 你测的时候只要把串口里 `[usb]` / `[hk]` / `[ble]` / `[oled]` / `[led]` / `[boot]` 那几行贴回来，我照着调。
 - **2026-12-06 正式版已烧录**：717,139 B / 54% Flash、62,484 B / 19% RAM；
   `[oled] SSD1306 found at 0x3C`、`output handle=0x0021`。
+- **2026-12-07**：状态灯绿灯压暗（`RGB_LV_CONN` 48 → 12）+ 启动打印 `[boot] reset reason`；
+  717,559 B / 54% Flash、62,484 B / 19% RAM，零 warning。

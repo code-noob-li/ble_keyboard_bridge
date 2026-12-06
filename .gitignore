@@ -1,0 +1,19 @@
+# ---- Arduino / 编译产物 ----
+build/
+*.bin
+*.elf
+*.map
+*.hex
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+
+# ---- 系统 / 编辑器 ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ---- 本地日志 ----
+*.log
