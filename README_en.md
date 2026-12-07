@@ -69,7 +69,9 @@ This is a personal experimental keyboard modification:
 
 Click the diagram to open it at full size:
 
-[![Wiring diagram](assets/wiring.svg)](assets/wiring.svg)
+[![Wiring diagram](assets/wiring_en.svg)](assets/wiring_en.svg)
+
+> This is the English-labelled version ([`assets/wiring_en.svg`](assets/wiring_en.svg)); the Chinese original is [`assets/wiring.svg`](assets/wiring.svg). Click again from the opened image for full resolution.
 
 > **Hardware update (2026-12-07):** A 560µF / 6.3V solid capacitor was added to the IP5306 5V output node, before the SS24 diode. It helps absorb the keyboard-side input-capacitor inrush when switching to wireless mode. Background and measurements are in [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md).
 
@@ -154,6 +156,7 @@ After changing the HID descriptor, remove the existing device from Windows Bluet
 │   ├── oled_demo.png
 │   ├── oled_preview.png
 │   ├── wiring.svg
+│   ├── wiring_en.svg             # English-labelled wiring diagram
 │   └── qwen-wiring.svg
 ├── tools/                       # OLED, HID, power, and hardware calculation utilities
 ├── patches/
@@ -166,7 +169,7 @@ After changing the HID descriptor, remove the existing device from Windows Bluet
 └── README_en.md                 # English
 ```
 
-> References in the development log to a local `README.md` hardware-design section refer to notes that are not included in this repository. Use `assets/wiring.svg` for the published wiring diagram.
+> References in the development log to a local `README.md` hardware-design section refer to notes that are not included in this repository. Use `assets/wiring_en.svg` for the published wiring diagram (the Chinese original is `assets/wiring.svg`).
 
 ## Tools
 

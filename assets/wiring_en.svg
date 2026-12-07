@@ -1,0 +1,346 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2040" height="1120" viewBox="-360 0 2040 1120">
+  <title>ESP32-S3 Keyboard → BLE · Wiring Schematic (3PDT 9-pin · only 3 wires cut)</title>
+  <desc>Wireless (A): battery 5V + ESP32 USB host → BLE HID. Center: all poles open. Wired (B): the PC connects straight to the keyboard through the original Type-C jack. Only VBUS/D+/D− are cut; CC1/CC2 get 2×5.1k; GND is never switched. The OLED status display uses 3V3/GND/GPIO9/GPIO8. Board power: IP5306 → SS24 → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port can power the board alone for flashing. A 560µF / 6.3V solid capacitor (storage) sits on the IP5306 5V OUT node to suppress the inrush of the keyboard's 47µF when switching to position A.</desc>
+  <defs>
+    <g id="gnd" stroke="#555" stroke-width="2" fill="none">
+      <line x1="0" y1="0" x2="0" y2="6"/>
+      <line x1="-9" y1="6" x2="9" y2="6"/>
+      <line x1="-5" y1="11" x2="5" y2="11"/>
+      <line x1="-2" y1="16" x2="2" y2="16"/>
+    </g>
+  </defs>
+  <rect x="-360" y="0" width="2040" height="1120" fill="#ffffff"/>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif" fill="#222">
+
+    <!-- ===== Title ===== -->
+    <text x="40" y="46" font-size="26" font-weight="bold">ESP32-S3 Keyboard → BLE · Wiring Schematic (3PDT 9-pin · only 3 wires cut)</text>
+    <text x="40" y="74" font-size="12" fill="#555">Wireless A: battery 5V + ESP32 USB host → BLE HID   |   Center: all three poles open (transport)   |   Wired B: PC via the original jack into the keyboard</text>
+    <text x="40" y="92" font-size="12" fill="#555">Only VBUS / D+ / D− are cut; CC1/CC2 and GND stay intact; CC never passes the switch; all GND symbols are one net</text>
+    <text x="40" y="110" font-size="12" fill="#555">Board power: IP5306 5V → SS24 → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port alone can power the board (flashing)</text>
+
+    <!-- ===== Legend ===== -->
+    <text x="1360" y="44" font-size="13" font-weight="bold">Legend</text>
+    <line x1="1360" y1="66" x2="1392" y2="66" stroke="#d32f2f" stroke-width="3"/><text x="1400" y="70" font-size="11">5V / VBUS</text>
+    <line x1="1360" y1="88" x2="1392" y2="88" stroke="#2e7d32" stroke-width="3"/><text x="1400" y="92" font-size="11">D+</text>
+    <line x1="1360" y1="110" x2="1392" y2="110" stroke="#1565c0" stroke-width="3"/><text x="1400" y="114" font-size="11">D−</text>
+    <line x1="1360" y1="132" x2="1392" y2="132" stroke="#555" stroke-width="3"/><text x="1400" y="136" font-size="11">GND</text>
+    <line x1="1360" y1="154" x2="1392" y2="154" stroke="#ef6c00" stroke-width="3"/><text x="1400" y="158" font-size="11">3.3V (OLED)</text>
+    <line x1="1360" y1="176" x2="1392" y2="176" stroke="#00695c" stroke-width="3"/><text x="1400" y="180" font-size="11">SCL (OLED)</text>
+    <line x1="1360" y1="198" x2="1392" y2="198" stroke="#6a1b9a" stroke-width="3"/><text x="1400" y="202" font-size="11">SDA (OLED)</text>
+    <line x1="1360" y1="220" x2="1392" y2="220" stroke="#d32f2f" stroke-width="3"/><text x="1400" y="224" font-size="11">SW2 latching master switch</text>
+
+    <!-- ===== ESP32-S3 board ===== -->
+    <rect x="100" y="130" width="340" height="240" rx="10" fill="#eef4ff" stroke="#3366aa" stroke-width="2"/>
+    <text x="270" y="164" text-anchor="middle" font-size="17" font-weight="bold">ESP32-S3-N16R8</text>
+    <text x="270" y="192" text-anchor="middle" font-size="12" fill="#555">CH343 port: flash / log</text>
+    <text x="270" y="214" text-anchor="middle" font-size="12" fill="#555">D±: C-plug breakout, or solder to GPIO19/20 pins</text>
+    <text x="270" y="236" text-anchor="middle" font-size="12" fill="#c62828">neither routes CC; native VBUS not wired (NC)</text>
+    <text x="270" y="258" text-anchor="middle" font-size="12" fill="#555">BOOT key = pairing / presence check</text>
+    <text x="270" y="284" text-anchor="middle" font-size="12" fill="#555">firmware must init usb_host (host mode)</text>
+    <text x="270" y="306" text-anchor="middle" font-size="11" fill="#777">USB-Serial-JTAG and OTG share a PHY (exclusive)</text>
+    <text x="270" y="334" text-anchor="middle" font-size="11" fill="#00838f">3V3 / GND / GPIO9 / GPIO8 → OLED (left box)</text>
+
+    <!-- ===== OLED status display (left of the ESP32) ===== -->
+    <rect x="-340" y="130" width="300" height="240" rx="10" fill="#e0f7fa" stroke="#00838f" stroke-width="2"/>
+    <text x="-190" y="162" text-anchor="middle" font-size="16" font-weight="bold">OLED 0.91" 128×32</text>
+    <text x="-190" y="184" text-anchor="middle" font-size="11" fill="#555">SSD1306 · I2C · addr 0x3C</text>
+    <text x="-322" y="212" font-size="10">VCC → 3.3V (not 5V)</text>
+    <text x="-322" y="234" font-size="10">module: 662K LDO + 4.7k pull-ups</text>
+    <text x="-322" y="256" font-size="10">100nF + 10nF on VCC (leads ≤5mm)</text>
+    <text x="-322" y="278" font-size="10">400kHz · ribbon ≤10cm</text>
+    <text x="-322" y="300" font-size="10">&gt;10cm: drop to 100kHz</text>
+    <text x="-322" y="322" font-size="10" fill="#c62828">no caps on SDA/SCL</text>
+    <text x="-322" y="344" font-size="10" fill="#555">N16R8: GPIO33–37 unusable</text>
+    <!-- right-side pins -->
+    <circle cx="-40" cy="203" r="4" fill="#ef6c00"/>
+    <text x="-50" y="207" text-anchor="end" font-size="10" fill="#ef6c00">VCC</text>
+    <circle cx="-40" cy="225" r="4" fill="#555"/>
+    <text x="-50" y="229" text-anchor="end" font-size="10">GND</text>
+    <circle cx="-40" cy="247" r="4" fill="#00695c"/>
+    <text x="-50" y="251" text-anchor="end" font-size="10" fill="#00695c">SCL</text>
+    <circle cx="-40" cy="269" r="4" fill="#6a1b9a"/>
+    <text x="-50" y="273" text-anchor="end" font-size="10" fill="#6a1b9a">SDA</text>
+
+    <!-- ===== OLED-side filtering ===== -->
+    <line x1="-190" y1="370" x2="-190" y2="390" stroke="#999" stroke-width="2" stroke-dasharray="4 3"/>
+    <rect x="-340" y="390" width="300" height="200" rx="10" fill="#fafafa" stroke="#999" stroke-dasharray="6 4"/>
+    <text x="-190" y="416" text-anchor="middle" font-size="14" font-weight="bold">OLED-side filtering</text>
+    <text x="-190" y="434" text-anchor="middle" font-size="10" fill="#555">at the OLED end · leads ≤5mm</text>
+    <text x="-322" y="456" font-size="10" fill="#c62828">3V3</text>
+    <path d="M-322,470 L-60,470" stroke="#ef6c00" stroke-width="3" fill="none"/>
+    <!-- 100nF -->
+    <circle cx="-250" cy="470" r="3.5" fill="#ef6c00"/>
+    <path d="M-250,470 L-250,484" stroke="#ef6c00" stroke-width="2" fill="none"/>
+    <line x1="-262" y1="484" x2="-238" y2="484" stroke="#ef6c00" stroke-width="2.5"/>
+    <line x1="-262" y1="490" x2="-238" y2="490" stroke="#ef6c00" stroke-width="2.5"/>
+    <path d="M-250,490 L-250,510" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="-250" y="510"/>
+    <text x="-250" y="540" text-anchor="middle" font-size="10">100nF</text>
+    <!-- 10nF -->
+    <circle cx="-170" cy="470" r="3.5" fill="#ef6c00"/>
+    <path d="M-170,470 L-170,484" stroke="#ef6c00" stroke-width="2" fill="none"/>
+    <line x1="-182" y1="484" x2="-158" y2="484" stroke="#ef6c00" stroke-width="2.5"/>
+    <line x1="-182" y1="490" x2="-158" y2="490" stroke="#ef6c00" stroke-width="2.5"/>
+    <path d="M-170,490 L-170,510" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="-170" y="510"/>
+    <text x="-170" y="540" text-anchor="middle" font-size="10">10nF MLCC</text>
+    <text x="-70" y="462" text-anchor="end" font-size="10">OLED VCC</text>
+    <text x="-190" y="562" text-anchor="middle" font-size="10" fill="#555">module has ~4.7µF already: no 47µF</text>
+    <text x="-190" y="580" text-anchor="middle" font-size="10" fill="#c62828">no caps on SDA/SCL</text>
+
+    <!-- ===== OLED → ESP32 wiring ===== -->
+    <path d="M-40,203 L100,203" stroke="#ef6c00" stroke-width="3" fill="none"/>
+    <path d="M-40,225 L100,225" stroke="#555" stroke-width="3" fill="none"/>
+    <path d="M-40,247 L100,247" stroke="#00695c" stroke-width="3" fill="none"/>
+    <path d="M-40,269 L100,269" stroke="#6a1b9a" stroke-width="3" fill="none"/>
+    <circle cx="100" cy="203" r="4" fill="#ef6c00"/>
+    <circle cx="100" cy="225" r="4" fill="#555"/>
+    <circle cx="100" cy="247" r="4" fill="#00695c"/>
+    <circle cx="100" cy="269" r="4" fill="#6a1b9a"/>
+    <text x="30" y="198" text-anchor="middle" font-size="10" fill="#ef6c00">3V3</text>
+    <text x="30" y="220" text-anchor="middle" font-size="10">GND</text>
+    <text x="30" y="242" text-anchor="middle" font-size="10" fill="#00695c">SCL → GPIO9</text>
+    <text x="30" y="264" text-anchor="middle" font-size="10" fill="#6a1b9a">SDA → GPIO8</text>
+    <text x="450" y="174" font-size="12">D− GPIO19</text>
+    <circle cx="440" cy="180" r="4" fill="#1565c0"/>
+    <text x="450" y="244" font-size="12">D+ GPIO20</text>
+    <circle cx="440" cy="250" r="4" fill="#2e7d32"/>
+    <circle cx="200" cy="370" r="4" fill="#d32f2f"/>
+    <circle cx="380" cy="370" r="4" fill="#555"/>
+    <text x="214" y="364" font-size="11" fill="#c62828">VIN (5V)</text>
+
+    <!-- ===== IP5306 + battery + charge port ===== -->
+    <rect x="100" y="560" width="340" height="200" rx="10" fill="#fff4e5" stroke="#cc7a00" stroke-width="2"/>
+    <text x="270" y="594" text-anchor="middle" font-size="16" font-weight="bold">IP5306 module (always-on)</text>
+    <text x="270" y="624" text-anchor="middle" font-size="13" fill="#555">Li-ion 3.7V → 5V / 2.4A</text>
+    <text x="270" y="650" text-anchor="middle" font-size="13" fill="#555">no light-load shutdown</text>
+    <text x="270" y="676" text-anchor="middle" font-size="13" fill="#555">separate 5V / 2A charge in</text>
+    <text x="270" y="706" text-anchor="middle" font-size="11" fill="#c62828">C-to-C needs Rd on the module; else use A-to-C</text>
+    <circle cx="200" cy="560" r="4" fill="#d32f2f"/>
+    <text x="214" y="550" font-size="11" fill="#c62828">5V OUT</text>
+    <circle cx="360" cy="760" r="4" fill="#555"/>
+    <circle cx="200" cy="760" r="4" fill="#8d6e63"/>
+
+    <!-- charge port -->
+    <rect x="16" y="600" width="78" height="110" rx="8" fill="#f5f5f5" stroke="#777"/>
+    <text x="55" y="626" text-anchor="middle" font-size="12">USB-C</text>
+    <text x="55" y="646" text-anchor="middle" font-size="12">charge</text>
+    <text x="55" y="670" text-anchor="middle" font-size="12">5V / 2A</text>
+    <path d="M94,652 L100,652" stroke="#999" stroke-width="2.5" fill="none"/>
+
+    <!-- battery -->
+    <rect x="160" y="840" width="260" height="90" rx="8" fill="#fff8e1" stroke="#8d6e63" stroke-width="2"/>
+    <text x="290" y="874" text-anchor="middle" font-size="15" font-weight="bold">18650 Li-ion (protected)</text>
+    <text x="290" y="900" text-anchor="middle" font-size="13" fill="#555">3.7V · ~2000mAh · outside the case</text>
+    <circle cx="200" cy="840" r="4" fill="#8d6e63"/>
+    <circle cx="360" cy="930" r="4" fill="#555"/>
+
+    <!-- ===== SW1 3PDT 9-pin 3-position ===== -->
+    <rect x="560" y="120" width="260" height="340" rx="10" fill="#f3e5f5" stroke="#7b1fa2" stroke-width="2"/>
+    <text x="690" y="152" text-anchor="middle" font-size="17" font-weight="bold">SW1 3PDT 9-pin</text>
+    <text x="690" y="176" text-anchor="middle" font-size="11" fill="#555">ON-OFF-ON · break-before-make</text>
+    <text x="690" y="203" text-anchor="middle" font-size="11" fill="#555">A throw: wireless</text>
+    <text x="690" y="225" text-anchor="middle" font-size="11" fill="#555">Center: all poles open (transport)</text>
+    <text x="690" y="247" text-anchor="middle" font-size="11" fill="#555">B throw: wired</text>
+    <text x="690" y="269" text-anchor="middle" font-size="11" fill="#555">Common C: keyboard</text>
+    <text x="690" y="296" text-anchor="middle" font-size="10" fill="#777">3 poles = VBUS / D+ / D−</text>
+    <text x="690" y="340" text-anchor="middle" font-size="10" fill="#777">9 pins = 3 poles × (1 C + 2 throws)</text>
+    <text x="690" y="358" text-anchor="middle" font-size="10" fill="#777">confirm pin groups with a meter</text>
+    <text x="690" y="376" text-anchor="middle" font-size="10" fill="#777">GND never switched</text>
+    <!-- left: A throws -->
+    <text x="570" y="174" font-size="10">A3 D−</text>
+    <circle cx="560" cy="180" r="4" fill="#1565c0"/>
+    <text x="570" y="244" font-size="10">A2 D+</text>
+    <circle cx="560" cy="250" r="4" fill="#2e7d32"/>
+    <text x="570" y="314" font-size="10">A1 VBUS</text>
+    <circle cx="560" cy="320" r="4" fill="#d32f2f"/>
+    <!-- right: commons C -->
+    <text x="810" y="174" text-anchor="end" font-size="10">C3 D−</text>
+    <circle cx="820" cy="180" r="4" fill="#1565c0"/>
+    <text x="810" y="244" text-anchor="end" font-size="10">C2 D+</text>
+    <circle cx="820" cy="250" r="4" fill="#2e7d32"/>
+    <text x="810" y="314" text-anchor="end" font-size="10">C1 VBUS</text>
+    <circle cx="820" cy="320" r="4" fill="#d32f2f"/>
+    <!-- bottom: B throws -->
+    <text x="600" y="444" text-anchor="middle" font-size="10">B1</text>
+    <circle cx="600" cy="460" r="4" fill="#d32f2f"/>
+    <text x="680" y="444" text-anchor="middle" font-size="10">B2</text>
+    <circle cx="680" cy="460" r="4" fill="#2e7d32"/>
+    <text x="760" y="444" text-anchor="middle" font-size="10">B3</text>
+    <circle cx="760" cy="460" r="4" fill="#1565c0"/>
+
+    <!-- ===== mechanical keyboard PCB ===== -->
+    <rect x="1000" y="120" width="340" height="300" rx="10" fill="#e8f5e9" stroke="#2e7d32" stroke-width="2"/>
+    <text x="1170" y="152" text-anchor="middle" font-size="17" font-weight="bold">Mechanical keyboard PCB</text>
+    <text x="1170" y="176" text-anchor="middle" font-size="12" fill="#555">jack stays on the case; PCB gets 3 switch wires</text>
+    <text x="1170" y="198" text-anchor="middle" font-size="12" fill="#c62828">only VBUS / D+ / D− cut between jack and PCB</text>
+    <text x="1012" y="184" font-size="12">D−</text>
+    <circle cx="1000" cy="180" r="4" fill="#1565c0"/>
+    <text x="1012" y="254" font-size="12">D+</text>
+    <circle cx="1000" cy="250" r="4" fill="#2e7d32"/>
+    <text x="1012" y="324" font-size="12">VBUS</text>
+    <circle cx="1000" cy="320" r="4" fill="#d32f2f"/>
+    <text x="1170" y="292" text-anchor="middle" font-size="12" fill="#555">CC lines not cut, not switched</text>
+    <text x="1170" y="314" text-anchor="middle" font-size="12" fill="#555">GND not cut, wired to common ground</text>
+    <text x="1170" y="340" text-anchor="middle" font-size="12" fill="#777">keyboard is device-only: D+ pull-up follows VBUS</text>
+    <text x="1080" y="398" text-anchor="middle" font-size="12">GND</text>
+    <circle cx="1080" cy="420" r="4" fill="#555"/>
+
+    <!-- ===== original Type-C jack (wired port) ===== -->
+    <rect x="560" y="560" width="340" height="300" rx="10" fill="#eceff1" stroke="#37474f" stroke-width="2"/>
+    <text x="600" y="584" text-anchor="middle" font-size="10">VBUS</text>
+    <text x="680" y="584" text-anchor="middle" font-size="10">D+</text>
+    <text x="760" y="584" text-anchor="middle" font-size="10">D−</text>
+    <circle cx="600" cy="560" r="4" fill="#d32f2f"/>
+    <circle cx="680" cy="560" r="4" fill="#2e7d32"/>
+    <circle cx="760" cy="560" r="4" fill="#1565c0"/>
+    <text x="730" y="616" text-anchor="middle" font-size="16" font-weight="bold">Original Type-C jack (kept)</text>
+    <text x="730" y="640" text-anchor="middle" font-size="12" fill="#555">wired port: BIOS/UEFI, keyboard firmware</text>
+    <text x="730" y="664" text-anchor="middle" font-size="12" fill="#555">this is the end the PC cable plugs into</text>
+    <!-- CC1 / CC2, 5.1k each -->
+    <text x="690" y="690" text-anchor="middle" font-size="10">CC1 (optional)</text>
+    <circle cx="690" cy="700" r="3" fill="#333"/>
+    <line x1="690" y1="703" x2="690" y2="710" stroke="#555" stroke-width="2"/>
+    <rect x="683" y="710" width="14" height="30" fill="#fff" stroke="#555" stroke-width="2"/>
+    <line x1="690" y1="740" x2="690" y2="754" stroke="#555" stroke-width="2"/>
+    <use href="#gnd" x="690" y="754"/>
+    <text x="702" y="728" font-size="10" fill="#555">5.1k</text>
+    <text x="790" y="690" text-anchor="middle" font-size="10">CC2 (optional)</text>
+    <circle cx="790" cy="700" r="3" fill="#333"/>
+    <line x1="790" y1="703" x2="790" y2="710" stroke="#555" stroke-width="2"/>
+    <rect x="783" y="710" width="14" height="30" fill="#fff" stroke="#555" stroke-width="2"/>
+    <line x1="790" y1="740" x2="790" y2="754" stroke="#555" stroke-width="2"/>
+    <use href="#gnd" x="790" y="754"/>
+    <text x="802" y="728" font-size="10" fill="#555">5.1k</text>
+    <text x="730" y="798" text-anchor="middle" font-size="11" fill="#c62828">Rd only for C-to-C; A-to-C needs none</text>
+    <text x="730" y="820" text-anchor="middle" font-size="10" fill="#555">two separate parts · 1% or 5% · 0402/0603</text>
+    <text x="730" y="842" text-anchor="middle" font-size="10" fill="#555">GND direct to common ground (not switched)</text>
+    <circle cx="730" cy="860" r="4" fill="#555"/>
+
+    <!-- ===== keyboard-side filtering ===== -->
+    <rect x="1360" y="470" width="300" height="250" rx="10" fill="#fafafa" stroke="#999" stroke-dasharray="6 4"/>
+    <text x="1510" y="498" text-anchor="middle" font-size="14" font-weight="bold">Keyboard-side filtering</text>
+    <text x="1510" y="516" text-anchor="middle" font-size="10" fill="#555">near keyboard pads · after the PTC</text>
+    <text x="1380" y="538" font-size="10" fill="#c62828">keyboard VBUS</text>
+    <path d="M1380,552 L1640,552" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <!-- 47µF -->
+    <circle cx="1420" cy="552" r="3.5" fill="#d32f2f"/>
+    <path d="M1420,552 L1420,566" stroke="#d32f2f" stroke-width="2" fill="none"/>
+    <line x1="1408" y1="566" x2="1432" y2="566" stroke="#d32f2f" stroke-width="2.5"/>
+    <line x1="1408" y1="572" x2="1432" y2="572" stroke="#d32f2f" stroke-width="2.5"/>
+    <path d="M1420,572 L1420,592" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="1420" y="592"/>
+    <text x="1420" y="622" text-anchor="middle" font-size="10">47µF solid</text>
+    <!-- 100nF #1 -->
+    <circle cx="1480" cy="552" r="3.5" fill="#d32f2f"/>
+    <path d="M1480,552 L1480,566" stroke="#d32f2f" stroke-width="2" fill="none"/>
+    <line x1="1468" y1="566" x2="1492" y2="566" stroke="#d32f2f" stroke-width="2.5"/>
+    <line x1="1468" y1="572" x2="1492" y2="572" stroke="#d32f2f" stroke-width="2.5"/>
+    <path d="M1480,572 L1480,592" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="1480" y="592"/>
+    <text x="1480" y="622" text-anchor="middle" font-size="10">104</text>
+    <!-- 100nF #2 -->
+    <circle cx="1540" cy="552" r="3.5" fill="#d32f2f"/>
+    <path d="M1540,552 L1540,566" stroke="#d32f2f" stroke-width="2" fill="none"/>
+    <line x1="1528" y1="566" x2="1552" y2="566" stroke="#d32f2f" stroke-width="2.5"/>
+    <line x1="1528" y1="572" x2="1552" y2="572" stroke="#d32f2f" stroke-width="2.5"/>
+    <path d="M1540,572 L1540,592" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="1540" y="592"/>
+    <text x="1540" y="622" text-anchor="middle" font-size="10">104</text>
+    <!-- 10nF -->
+    <circle cx="1600" cy="552" r="3.5" fill="#d32f2f"/>
+    <path d="M1600,552 L1600,566" stroke="#d32f2f" stroke-width="2" fill="none"/>
+    <line x1="1588" y1="566" x2="1612" y2="566" stroke="#d32f2f" stroke-width="2.5"/>
+    <line x1="1588" y1="572" x2="1612" y2="572" stroke="#d32f2f" stroke-width="2.5"/>
+    <path d="M1600,572 L1600,592" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="1600" y="592"/>
+    <text x="1600" y="622" text-anchor="middle" font-size="10">10nF MLCC</text>
+    <text x="1510" y="648" text-anchor="middle" font-size="10" fill="#555">47µF ≥16V · observe polarity</text>
+    <text x="1510" y="666" text-anchor="middle" font-size="10" fill="#555">no 10µF: 47µF + 2×104 + 10nF (4.21)</text>
+    <text x="1510" y="684" text-anchor="middle" font-size="10" fill="#555">total ≤100µF · PTC limiting required</text>
+    <text x="1510" y="702" text-anchor="middle" font-size="10" fill="#c62828">no caps on D± / SDA/SCL</text>
+
+    <!-- ===== trace: battery 5V ===== -->
+    <path d="M200,560 L200,470" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <polygon points="200,432 188,455 212,455" fill="#d32f2f"/>
+    <line x1="186" y1="430" x2="214" y2="430" stroke="#d32f2f" stroke-width="3"/>
+    <path d="M200,430 L200,414" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <circle cx="200" cy="414" r="3" fill="#d32f2f"/>
+    <line x1="200" y1="414" x2="220" y2="398" stroke="#d32f2f" stroke-width="3"/>
+    <circle cx="200" cy="386" r="3" fill="#d32f2f"/>
+    <path d="M200,386 L200,370" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <text x="228" y="398" font-size="11" font-weight="bold" fill="#c62828">SW2 latching master</text>
+    <text x="228" y="414" font-size="10" fill="#c62828">off→on = cold-start wake</text>
+    <text x="220" y="452" font-size="11" fill="#c62828">SS24</text>
+    <circle cx="200" cy="500" r="4" fill="#d32f2f"/>
+    <path d="M200,500 L520,500 L520,320 L560,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
+
+    <!-- ===== added: 560µF storage cap across IP5306 5V OUT (before SS24, same node as SW1 A1) ===== -->
+    <path d="M200,500 L150,500" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <path d="M150,500 L150,506" stroke="#d32f2f" stroke-width="2.5" fill="none"/>
+    <line x1="134" y1="506" x2="166" y2="506" stroke="#d32f2f" stroke-width="3"/>
+    <line x1="134" y1="516" x2="166" y2="516" stroke="#d32f2f" stroke-width="3"/>
+    <path d="M150,516 L150,530" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="150" y="530"/>
+    <text x="128" y="503" text-anchor="end" font-size="10" font-weight="bold" fill="#c62828">560µF / 6.3V solid</text>
+    <text x="128" y="516" text-anchor="end" font-size="9" fill="#777">across 5V OUT ↔ GND</text>
+    <text x="128" y="529" text-anchor="end" font-size="9" fill="#c62828">★ added (storage)</text>
+
+    <!-- ===== trace: ESP32 D± → SW1 A throw ===== -->
+    <path d="M440,180 L560,180" stroke="#1565c0" stroke-width="3" fill="none"/>
+    <path d="M440,250 L560,250" stroke="#2e7d32" stroke-width="3" fill="none"/>
+
+    <!-- ===== trace: SW1 C → keyboard (VBUS through the PTC) ===== -->
+    <path d="M820,180 L1000,180" stroke="#1565c0" stroke-width="3" fill="none"/>
+    <path d="M820,250 L1000,250" stroke="#2e7d32" stroke-width="3" fill="none"/>
+    <path d="M820,320 L855,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <rect x="855" y="312" width="55" height="16" rx="3" fill="#fff" stroke="#d32f2f" stroke-width="2"/>
+    <path d="M910,320 L1000,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <text x="882" y="350" text-anchor="middle" font-size="11" fill="#c62828">PTC 0.5A/1.1A</text>
+    <text x="882" y="367" text-anchor="middle" font-size="10" fill="#777">see README 4.14</text>
+
+    <!-- ===== trace: jack → SW1 B throw ===== -->
+    <path d="M600,460 L600,560" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <path d="M680,460 L680,560" stroke="#2e7d32" stroke-width="3" fill="none"/>
+    <path d="M760,460 L760,560" stroke="#1565c0" stroke-width="3" fill="none"/>
+
+    <!-- ===== trace: power and ground ===== -->
+    <path d="M200,760 L200,840" stroke="#8d6e63" stroke-width="3" fill="none"/>
+    <path d="M380,370 L380,392" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="380" y="392"/>
+    <path d="M360,760 L360,776" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="360" y="776"/>
+    <path d="M360,930 L360,946" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="360" y="946"/>
+    <path d="M730,860 L730,876" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="730" y="876"/>
+    <path d="M1080,420 L1080,444" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="1080" y="444"/>
+
+    <!-- ===== SW1 position states ===== -->
+    <rect x="960" y="470" width="380" height="250" rx="10" fill="#ffffff" stroke="#999" stroke-width="1.5" stroke-dasharray="6 4"/>
+    <text x="1150" y="498" text-anchor="middle" font-size="14" font-weight="bold">SW1 position states</text>
+    <text x="980" y="524" font-size="11">A (wireless): D± ← ESP32, VBUS ← battery 5V</text>
+    <text x="980" y="546" font-size="11">Center: all poles open, keyboard unpowered (transport)</text>
+    <text x="980" y="568" font-size="11">B (wired): D± / VBUS ← PC (via the original jack)</text>
+    <text x="980" y="592" font-size="11" fill="#555">switching = replug: host re-enumerates, code must cope</text>
+    <text x="980" y="614" font-size="11" fill="#555">the two 5V never meet (break-before-make)</text>
+    <text x="980" y="636" font-size="11" fill="#555">PTC sits keyboard-side and protects both A and B</text>
+    <text x="980" y="664" font-size="11" fill="#c62828">no keyboard (power/PTC trip) → WS2812 error, do not wait</text>
+    <text x="980" y="686" font-size="10" fill="#777">returning from centre repowers and re-enumerates</text>
+
+    <!-- ===== credits ===== -->
+    <text x="1650" y="800" text-anchor="end" font-size="13" font-weight="bold" fill="#444">Author: Joll.Snow</text>
+    <text x="1650" y="822" text-anchor="end" font-size="11" fill="#777">AI assistance: DeepSeek</text>
+    <text x="1650" y="842" text-anchor="end" font-size="11" fill="#777">AI review: Qwen</text>
+
+    <!-- ===== footer notes ===== -->
+    <text x="40" y="950" font-size="13" fill="#c62828">★ Only VBUS / D+ / D− are cut; CC1/CC2 and GND stay intact and CC never passes the switch. This build uses an A-to-C cable only, so no Rd is fitted; if you add one, measure CC-to-GND (≈5.1k) before and after cutting.</text>
+    <text x="40" y="976" font-size="13" fill="#555">★ Every GND symbol is one net (common ground): battery − / IP5306 / board / keyboard / jack / PC (when wired). The switch cuts VBUS/D+/D− only, never GND.</text>
+    <text x="40" y="1002" font-size="13" fill="#555">★ Board power: IP5306 → SS24 → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port alone can power flashing, and SS24 blocks back-feed.</text>
+    <text x="40" y="1028" font-size="13" fill="#555">★ Flash through the CH343 port; once the firmware takes over the native port it disappears from Device Manager (expected). The C-plug breakout's VBUS pad is left open (NC).</text>
+    <text x="40" y="1054" font-size="13" fill="#555">★ Charge only through the IP5306's own port with a 5V/2A charger; the IP5306 draws about 2A, so never charge from a PC data port. With a flat battery, wired mode B still works.</text>
+    <text x="40" y="1080" font-size="13" fill="#555">★ PTC 0.5A: Ihold is about 0.44–0.48A at 30–35°C inside the case, higher again from self-heating under load; measure the full-brightness RGB current first, then either run wireless with the backlight off or fit a 1.1A part (README 4.14 / 4.17).</text>
+    <text x="40" y="1106" font-size="13" fill="#c62828">★ Added storage cap: 560µF / 6.3V solid across IP5306 5V OUT ↔ GND (before SS24, i.e. the same node as SW1 A1); it absorbs the inrush of the keyboard's 47µF when switching to A so the board is not dragged into reset (see DEVLOG §15.7).</text>
+  </g>
+</svg>
