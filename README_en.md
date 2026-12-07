@@ -1,5 +1,9 @@
 # ESP32-S3 Dual-Mode Mechanical Keyboard: USB-to-BLE HID Bridge + OLED Desktop Pet
 
+**Language:** **English** (this file) | [简体中文](README.md) — the Chinese version is the primary document
+
+> **Translation notice:** This English file is an **AI translation** of the Chinese original, produced by the AI coding assistant (DeepSeek Harness, model `deepseek-flash`). It is provided for English readers for reference only. **The Chinese [`README.md`](README.md) is the primary and authoritative version** — where the two differ, the Chinese version prevails. The companion English documents ([`docs/build-and-flash_en.md`](docs/build-and-flash_en.md), [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md), [`patches/README_en.md`](patches/README_en.md)) were translated the same way.
+
 > Turn a regular USB keyboard into a **wired / wireless BLE** keyboard. An ESP32-S3 reads the keyboard as a USB host and forwards key reports to a PC over BLE HID. A 128×32 OLED shows a boot animation and a pixel cat that sleeps when idle and walks while you type.
 
 [![OLED preview](assets/oled_demo.png)](assets/oled_preview.png)
@@ -7,8 +11,6 @@
 > Top: boot animation and author screen. Bottom: sleeping and walking cat. The preview is rendered by `tools/preview_oled.py` using the same U8g2 font bitmaps and coordinates as the firmware. See [`assets/oled_preview.png`](assets/oled_preview.png) for all eight frames.
 
 > **Name and trademark notice:** The Bluetooth device name `深度求索定制键盘` and the boot-screen text `Designed by DeepSeek_` are personal project naming / attribution only. This project is not affiliated with, sponsored, authorized, or endorsed by DeepSeek or its operators, and is not an official product. See [Disclaimer](#disclaimer).
-
-**Language:** English | [简体中文](README.md)
 
 ## Contents
 

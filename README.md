@@ -1,5 +1,7 @@
 # ESP32-S3 机械键盘双模改造：USB → BLE HID 桥 + OLED 桌面宠物
 
+**语言 / Language:** **简体中文**（本文件，主文档） | [English version](README_en.md)
+
 > 把一把普通 USB 键盘改成「**有线直通 / 无线 BLE**」双模键盘：
 > ESP32-S3 用 USB Host 接键盘，再把按键通过 BLE HID 转发给 PC；
 > 一块 128×32 OLED 负责开机动画，以及一只**平时睡觉、打字时在桌面上走来走去**的像素猫。
