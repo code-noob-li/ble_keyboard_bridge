@@ -2,7 +2,7 @@
 
 **Language:** **English** (this file) | [简体中文](README.md) — the Chinese version is the primary document
 
-> **Translation notice:** This English file is an **AI translation** of the Chinese original, produced by the AI coding assistant (DeepSeek Harness, model `deepseek-flash`). It is provided for English readers for reference only. **The Chinese [`README.md`](README.md) is the primary and authoritative version** — where the two differ, the Chinese version prevails. The companion English documents ([`docs/build-and-flash_en.md`](docs/build-and-flash_en.md), [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md), [`patches/README_en.md`](patches/README_en.md)) were translated the same way.
+> **Translation notice:** This English edition was **mostly translated by GitHub Copilot**; the AI assistant (DeepSeek Harness, model `deepseek-flash`) only edited parts of it. It is provided for English readers for reference only. **The Chinese [`README.md`](README.md) is the primary and authoritative version** — where the two differ, the Chinese version prevails. The same applies to the companion English documents ([`docs/build-and-flash_en.md`](docs/build-and-flash_en.md), [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md), [`patches/README_en.md`](patches/README_en.md)).
 
 > Turn a regular USB keyboard into a **wired / wireless BLE** keyboard. An ESP32-S3 reads the keyboard as a USB host and forwards key reports to a PC over BLE HID. A 128×32 OLED shows a boot animation and a pixel cat that sleeps when idle and walks while you type.
 
