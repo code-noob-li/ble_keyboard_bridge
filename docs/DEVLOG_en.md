@@ -107,3 +107,60 @@ No GPIO, timer, or switch wake source is configured. Deep sleep ends only after 
 ## 7. Historical status snapshot
 
 The original log records development across 2026-12-04 through 2026-12-07: USB Host and BLE HID bring-up, transmit-power verification, OLED animation and pet UI, HID LED report fixes, BLE library patching, and investigation of switching transients. Older sections include hypotheses that were later superseded; use the original Chinese log if the exact chronological reasoning or every intermediate test result is needed.
+
+
+## 8. 2026-12-12 — SS24 replaced by an A5SHB P-MOS, 220µF added at VIN
+
+*This section was drafted with the help of Doubao (豆包) from the user's test feedback; the hardware choice,
+soldering and the final verification were done by the author.*
+
+- Where: the board supply path. `IP5306 5V OUT` → P-MOS `S`; P-MOS `D` → SW2 (latching master switch) → ESP32 `VIN`;
+  P-MOS `G` → common `GND`; `S`-`G` 10kΩ (removed later, see §9).
+- Device: marking `A5SHB` = YFW2305A / SI2305-class P-channel MOSFET (`VDS -20V`, `ID -4.9A`,
+  `Rds(on) ≈ 38mΩ @ VGS=-4.5V`, `VGS ±12V`).
+- Why: with the IP5306 in charge-and-use mode `VOUT` sits at only ≈4.7V, so the SS24's 0.25–0.3V drop left the
+  board's 3.3V LDO almost no headroom; BLE connection bursts then reset the chip or blank the OLED.
+  The P-MOS drops ≈10mV at 0.25A, and after the change charging-and-using and BLE pairing behaved normally.
+- A 6.3V / 220µF solid capacitor was added across ESP32 `VIN`/`GND` at the same time.
+- Still present afterwards: **unplugging the IP5306 charger resets the board once** (plugging it in does not).
+
+## 9. 2026-12-12 (late) — why unplugging the charger resets the board, and what actually fixes it
+
+**Root cause (IP5306 path switching, not a capacitor problem).** The IP5306 is a power-bank SoC with two output
+states: while charging, `VOUT` is a pass-through of `VIN` (measured 4.5–4.7V); with no charger, the battery is
+boosted to 5.1V. Unplugging forces the chip to swap paths: the pass-through turns off and the boost has to restart
+from 3.7V. During that moment nothing supplies `VOUT`, so it **breaks** (milliseconds to tens of milliseconds).
+The board's 3.3V LDO needs `VIN ≥ 3.9V`, and this core's brown-out detector is level 7 (≈3.05–3.14V on the 3.3V
+rail), so a gap of more than a few milliseconds resets the chip. Plugging in does not hurt because the boost is
+already running; the pass-through just takes over.
+
+Independent evidence, all pointing the same way:
+
+| Source | Finding |
+|---|---|
+| [Arduino Forum, 2026-09](https://forum.arduino.cc/t/ip5306-battery-management-voltage-fluctuation-at-switchover/1459340) | Two ESP32 boards, both reset on **plug and unplug**; 1000 / 2200 / 4700µF plus a Schottky made no difference. The board notes describe the same "short interruption" when `VIN` changes. |
+| [51hei (IP5305/IP5306)](http://www.51hei.com/bbs/dpj-243079-1.html) | "Supports charge-and-use, but unplugging the charger always breaks the output and the device reboots"; paralleling capacitors does not help. |
+| [Appliance repair forum](https://www.dzdu.com/forum.php?action=printable&forcemobile=1&mod=viewthread&tid=869994) | In charge-and-use mode the output is under 5V (≈4.5V) and jumps back above 5V the instant the charger is removed — confirming the pass-through. |
+
+**Energy budget** (`tools/calc_pwr_glitch.py`): the rail has 560µF + 220µF = 780µF, which holds 3.9ms at 0.2A
+(2.8ms at 0.28A) for a 0.8V drop; holding 50ms would take 10000µF. That is why adding capacitors cannot fix it,
+and why an always-on P-MOS (≈10mΩ, gate at `GND`) does not help either — it is a wire in both directions.
+
+**Options**
+
+| | Approach | Cost / note |
+|---|---|---|
+| **A (real fix)** | Charge the cell with a separate board (TP4056-class, 1A) and disconnect IP5306 `VIN` completely; IP5306 only boosts | Charging drops from 2A to 1A (≈2h for 2000mAh); plugging/unplugging then only changes the charge current and `VOUT` never breaks |
+| **B** | 5V hold-up / super-capacitor UPS module between `5V OUT` and `VIN` (needs current-limited charging, an ideal diode, and ≥0.5s hold at 0.3A; keep quiescent <100µA) | Adds a module |
+| **C (accepted 2026-12-12)** | Accept one reboot per unplug; do not unplug in the first seconds after pairing and never while flashing | Electrically harmless: brown-out resets are normal operation, NVS has power-fail protection, the keyboard just re-enumerates |
+
+**Two details worth keeping**
+
+- The `S`-`G` 10kΩ is pointless when the gate is tied directly to `GND`, but it draws 0.51mA continuously
+  (≈0.83mA at the cell) — the dominant standby load, cutting 2000mAh deep-sleep standby from ≈1.5 years to ≈85 days.
+  Cut one leg (verify gate-to-`GND` is still ≈0Ω first).
+- A firmware attempt to persist the last eight reset reasons in NVS was rolled back: on this board the write
+  reported success but read back as zero (NVS is shared with the NimBLE bond store). The single
+  `[boot] reset reason = ...` line remains.
+
+**Build:** 717,587 B / 54% flash, 62,492 B / 19% RAM, no warnings; flashed over COM3 and verified.

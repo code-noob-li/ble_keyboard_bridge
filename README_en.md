@@ -63,7 +63,7 @@ This is a personal experimental keyboard modification:
 | OLED | SSD1306 128×32, I²C at 400kHz, address `0x3C`; SDA=GPIO8, SCL/SCK=GPIO9 |
 | RGB LED | On-board WS2812B, driven on GPIO48 |
 | USB host | Native USB (GPIO19/20); the OTG power pads must be bridged |
-| Power | IP5306 (always-on version), 2000mAh Li-ion cell, SS24, latching master power button |
+| Power | IP5306 (always-on version), 2000mAh Li-ion cell, **A5SHB P-MOS** (replaced the SS24 on 2026-12-12), **560µF + 220µF** solid caps, latching master power button |
 | Mode switch | 3PDT, 9-pin, 3-position (wire / off / wireless) |
 | Programming / logs | CH340C Type-C port; the native USB port is used by TinyUSB Host |
 
@@ -74,6 +74,32 @@ Click the diagram to open it at full size:
 > This is the English-labelled version ([`assets/wiring_en.svg`](assets/wiring_en.svg)); the Chinese original is [`assets/wiring.svg`](assets/wiring.svg). Click again from the opened image for full resolution.
 
 > **Hardware update (2026-12-07):** A 560µF / 6.3V solid capacitor was added to the IP5306 5V output node, before the SS24 diode. It helps absorb the keyboard-side input-capacitor inrush when switching to wireless mode. Background and measurements are in [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md).
+
+> **Hardware update (2026-12-12):** the SS24 Schottky in the board supply path was **replaced by an A5SHB
+> (YFW2305A / SI2305-class) P-channel MOSFET** used as a high-side pass switch: `S` ← IP5306 `5V OUT`,
+> `D` → SW2 → ESP32 `VIN`, `G` → common `GND`, `S`-`G` 10kΩ. A **6.3V 220µF solid capacitor** was added
+> across ESP32 `VIN`/`GND`. The diode drop is gone (≈10mV at 0.25A instead of 0.25–0.3V), which fixed the
+> crashes and OLED dropouts seen when using the keyboard while charging. The old `S`-`G` 10kΩ was later cut:
+> with the gate tied straight to `GND` it served no purpose but drew 0.51mA continuously, which shrank the
+> 2000mAh deep-sleep standby from ≈1.5 years to ≈85 days.
+>
+> **Late-night follow-up (2026-12-12) — root cause of the remaining reboot:** unplugging the IP5306 charger
+> while typing still resets the ESP32. That is **not** a capacitor problem. IP5306 passes `VIN` straight
+> through to `VOUT` while charging (4.5–4.7V measured), and on unplug it must switch to battery boost (5.1V),
+> which **breaks `VOUT` for a moment**. The board's 3.3V LDO needs `VIN ≥ 3.9V`, so a gap longer than a few
+> milliseconds resets the chip. 780µF of bulk capacitance holds only 3.9ms at 0.2A; 50ms would need
+> 10000µF, and [others measured 1000/2200/4700µF with no effect](https://forum.arduino.cc/t/ip5306-battery-management-voltage-fluctuation-at-switchover/1459340).
+> Three ways out (A is the real fix): **A** charge the cell with a separate board (e.g. TP4056, wired to
+> `P+`/`P−` *after* the battery protection board) and leave IP5306 as a pure boost converter — its `VIN`
+> must be disconnected, not paralleled; **B** insert a 5V hold-up / super-capacitor UPS module between
+> `5V OUT` and `VIN`; **C** accept the reboot (electrically harmless — see the note below). Numbers and
+> measurements: [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md) §9, [`docs/WIRING_TABLE.md`](docs/WIRING_TABLE.md),
+> and `tools/calc_pwr_glitch.py`.
+>
+> **Reverse feed:** the always-on P-MOS is ≈ a 10mΩ wire, not a diode. Reverse current can only flow when the
+> CH340 port is connected to a PC **and** SW2 is closed; even then it cannot reach the cell (the boost
+> rectifier blocks it) — the PC port simply ends up powering the keyboard as well, so keep the total under
+> the 500mA USB2.0 budget. Open SW2 when flashing, as documented elsewhere in this repo.
 
 > The tested build omits the PTC; keyboard VBUS is connected directly to the 5V rail. There is no 0.5A fuse-like current limit in that path; only the IP5306 overcurrent protection remains. Review the wiring and risks before reproducing this hardware.
 
@@ -182,6 +208,7 @@ After changing the HID descriptor, remove the existing device from Windows Bluet
 | `tools/calc_oled_caps.py` | Calculate I²C pull-ups, rise time, and capacitance | Python 3 |
 | `tools/calc_ptc_cc.py` | Calculate PTC thermal derating and USB-C CC/Rd values | Python 3 |
 | `tools/calc_rgb_and_inrush.py` | Estimate WS2812 brightness/current and USB VBUS inrush / rail droop | Python 3 |
+| `tools/calc_pwr_glitch.py` | Energy budget for the IP5306 path switch: how long the existing capacitance holds, the capacitance needed for a given gap, and the `VIN`/`3V3` thresholds (source of the numbers in DEVLOG §9) | Python 3 |
 
 `preview_oled.py` and `calc_font_widths.py` need `u8g2_fonts.c`. Set `U8G2_FONTS_C` or pass the path as an argument:
 
@@ -207,6 +234,14 @@ Windows sends an LED output report when the state changes and may not send one i
 
 The keyboard's approximately 47µF VBUS input capacitance can draw a large inrush current when connected to the shared IP5306 5V rail. Check `[boot] reset reason` in the startup log. See §15 of [`docs/DEVLOG_en.md`](docs/DEVLOG_en.md) for the recorded investigation and hardware mitigations. Avoid repeatedly switching under power.
 
+### The board restarts when unplugging the charger
+
+Expected behavior of the IP5306 module, not a fault in your wiring: while charging, `VOUT` is a pass-through
+of `VIN` (≈4.5–4.7V); unplugging forces a switch to battery boost (5.1V) and `VOUT` breaks for a moment, which
+drops the board below its brown-out point. Capacitors cannot bridge it (see DEVLOG §9). Option **C** — accept a
+single reboot and avoid unplugging in the first seconds after pairing or while flashing — is electrically
+harmless; option **A** (separate charger, IP5306 `VIN` disconnected) removes the reboot entirely.
+
 ## Known limitations
 
 1. **Media and volume keys are not forwarded.** The core's `USBHostHIDKeyboard` claims only the boot keyboard interface (`bInterfaceProtocol == 1`); consumer-control keys use a separate interface.
@@ -214,7 +249,7 @@ The keyboard's approximately 47µF VBUS input capacitance can draw a large inrus
 3. **The ESP32 receives no keyboard input in wired mode.** The switch directly connects the keyboard to the PC by design.
 4. **BLE keyboard input may not work in BIOS/UEFI.** Use the wired fallback.
 5. **Caps/Num LED passthrough requires the BLE library patch** for arduino-esp32 3.3.12 and re-pairing on Windows.
-6. **Switching to wireless may cause a power-rail transient** because the keyboard and board share the 5V source. This is a hardware issue, not something the firmware can prevent.
+6. **Power-rail transients are a hardware issue the firmware cannot prevent.** Switching to wireless can brown out the board (inrush of the keyboard's input capacitance). Unplugging the IP5306 charger always breaks `VOUT` for a moment and resets the board; fix it with a separate charger (option A) or live with one reboot (option C) — see DEVLOG §9. Also note the always-on P-MOS does **not** block reverse feed; keep SW2 open while the CH340 port is on a PC.
 7. **Some on-board indicator LEDs are not software-controllable.** The red power LED is hard-wired to 3.3V; the CH340 activity LEDs respond to serial traffic.
 8. **This is not a security product.** BLE is encrypted, but do not use this device for highly sensitive input.
 
