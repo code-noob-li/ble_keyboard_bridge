@@ -34,6 +34,8 @@
 #include <USBHostHID.h>
 #include <USBHostHIDKeyboard.h>
 
+#include <Preferences.h>  /* NVS：复位历史（见下方 rstHistBoot） */
+
 #include "esp_sleep.h"
 #include "esp_system.h"   /* esp_reset_reason()：启动日志打复位原因，排查「莫名重启」 */
 #include "esp_bt.h"
@@ -139,6 +141,20 @@
 /* 1 = 连上后主动请求更快的连接间隔（7.5~15ms，latency 0）。
  *     实测 Windows 默认给 15ms；请求更快的值能降低按键延迟，但 Windows 有权拒绝（日志会打 rc）。 */
 #define BLE_FAST_CONN 1
+/* 1 = 把最近 8 次复位原因写进 NVS，下次启动时打印历史。
+ *     为什么需要：**把 CH340 插到电脑上时，板子是由 PC 的 USB 供电的**，
+ *     拔 IP5306 充电线那种掉电故障在插着电脑时根本不复现（见固件开发记录 §15.6），
+ *     所以当场抓不到串口日志。这里改成「先记下来，下次插电脑再看」：
+ *       POWERON  = 电源真的断过（IP5306 切换/掉电 -> 冷启动）
+ *       BROWNOUT = 3.3V 轨跌破 BOD 阈值（本核 CONFIG_ESP_BROWNOUT_DET_LVL=7，
+ *                  约 3.05~3.14V）-> 欠压复位，说明只是被拉低、没有完全断电
+ *     只在启动后 1.5s 写一次 flash，正常使用几乎不磨损。
+ *
+ * ⚠️ 2026-12-12 深夜实测结论：**这块板子上 NVS 写不进去**（`putBytes` 返回成功 12 字节，
+ *    紧接着回读却是 0 / 下次启动读 len=0），同一块 NVS 上跑着 BLE 绑定（NimBLE ble_store），
+ *    两者互相干扰。诊断价值不值得为它改分区/写裸扇区，所以**默认关掉**，只保留上一行的
+ *    `[boot] reset reason = ...`。哪天想再试：改回 1，并单独开一块 nvs 分区给 rsthist。 */
+#define RST_HIST 0
 
 #if BLE_RAW_NOTIFY
 #include <host/ble_gatt.h>     /* ble_gatts_notify_custom */
@@ -907,6 +923,135 @@ static void bleInit() {
 }
 
 /* ==========================================================================
+ *  复位原因 / 复位历史
+ *  —— 排查「拔 IP5306 充电线、板子自己重启」这类问题专用。
+ *  ⚠️ 关键前提：插着 CH340 连电脑时板子吃 PC 的 5V，故障不复现（§15.6），
+ *     所以串口当场是抓不到的；只能把原因写进 NVS，下次插上电脑再读。
+ *  2026-12-12 深夜二版：改成「一个 blob 一次写完 + 回读校验」。
+ *     一版用两个 key（hist/boots）时出现过 boots 写进去、hist 丢了的怪现象，
+ *     写盘结果直接打在串口上，看得见才可信。
+ * ========================================================================== */
+#define RST_HIST_N 8          /* 记最近 8 次 */
+#define RST_HIST_MAGIC 0xA5
+#define RST_HIST_VER   1
+
+typedef struct {
+  uint8_t  magic;
+  uint8_t  ver;
+  uint16_t boots;               /* 累计启动次数 */
+  uint8_t  hist[RST_HIST_N];    /* 旧 -> 新，0 = 空槽 */
+} rst_rec_t;
+
+static rst_rec_t g_rstRec;
+static bool      g_rstHistPending = false;
+static uint32_t  g_rstHistBootMs  = 0;
+
+static const char *resetReasonName(uint8_t code) {
+  switch ((esp_reset_reason_t)code) {
+    case ESP_RST_POWERON:    return "POWERON";    /* 掉电/上电 —— IP5306 那一下 */
+    case ESP_RST_EXT:        return "EXT_PIN";
+    case ESP_RST_SW:         return "SW_RESTART"; /* esp_restart()：BOOT 长按 / 串口 'c' */
+    case ESP_RST_PANIC:      return "PANIC";
+    case ESP_RST_INT_WDT:    return "INT_WDT";
+    case ESP_RST_TASK_WDT:   return "TASK_WDT";
+    case ESP_RST_WDT:        return "WDT";
+    case ESP_RST_DEEPSLEEP:  return "DEEPSLEEP";
+    case ESP_RST_BROWNOUT:   return "BROWNOUT";   /* 欠压：被拉低但没完全断电 */
+    case ESP_RST_SDIO:       return "SDIO";
+    case ESP_RST_USB:        return "USB";
+    case ESP_RST_JTAG:       return "JTAG";
+    case ESP_RST_EFUSE:      return "EFUSE";
+    case ESP_RST_PWR_GLITCH: return "PWR_GLITCH";
+    case ESP_RST_CPU_LOCKUP: return "CPU_LOCKUP";
+    default:                 return "UNKNOWN";
+  }
+}
+
+/* 启动时调用一次：读历史 -> 打印 -> 追加本次 -> 安排一次写盘 */
+static void rstHistBoot(uint8_t cur) {
+  memset(&g_rstRec, 0, sizeof(g_rstRec));
+  g_rstRec.magic = RST_HIST_MAGIC;
+  g_rstRec.ver   = RST_HIST_VER;
+  Serial.printf("[boot] reset reason = %s\n", resetReasonName(cur));
+#if RST_HIST
+  {
+    Preferences p;
+    if (p.begin("rsthist", false)) {
+      size_t len = p.getBytesLength("rec");
+      size_t got = 0;
+      if (len == sizeof(g_rstRec)) {
+        got = p.getBytes("rec", &g_rstRec, sizeof(g_rstRec));
+      }
+      p.end();
+      if (got != sizeof(g_rstRec) || g_rstRec.magic != RST_HIST_MAGIC || g_rstRec.ver != RST_HIST_VER) {
+        Serial.printf("[boot] rsthist: no valid record (len=%u got=%u) -> restart counting\n",
+                      (unsigned)len, (unsigned)got);
+        memset(&g_rstRec, 0, sizeof(g_rstRec));
+        g_rstRec.magic = RST_HIST_MAGIC;
+        g_rstRec.ver   = RST_HIST_VER;
+      }
+    } else {
+      Serial.println("[boot] rsthist: NVS open failed (read)");
+      return;
+    }
+  }
+  Serial.printf("[boot] boots=%u  history(new->old):", (unsigned)(g_rstRec.boots + 1u));
+  for (int i = RST_HIST_N - 1; i >= 0; --i) {
+    if (g_rstRec.hist[i]) {
+      Serial.printf(" %s", resetReasonName(g_rstRec.hist[i]));
+    }
+  }
+  Serial.println();
+
+  /* 移位（旧->新），把本次原因塞到末尾 */
+  for (int i = 0; i < RST_HIST_N - 1; ++i) {
+    g_rstRec.hist[i] = g_rstRec.hist[i + 1];
+  }
+  g_rstRec.hist[RST_HIST_N - 1] = cur;
+  g_rstRec.boots = (uint16_t)(g_rstRec.boots + 1u);
+  g_rstHistPending = true;
+  g_rstHistBootMs  = millis();
+#endif
+}
+
+/* loop 里轮询：等电源稳定 1.5s 后写一次，并回读校验（结果打串口，看得见才可信） */
+static void rstHistService() {
+#if RST_HIST
+  if (!g_rstHistPending) {
+    return;
+  }
+  if ((uint32_t)(millis() - g_rstHistBootMs) < 1500UL) {
+    return;
+  }
+  g_rstHistPending = false;
+  size_t wr = 0;
+  {
+    Preferences p;
+    if (p.begin("rsthist", false)) {
+      wr = p.putBytes("rec", &g_rstRec, sizeof(g_rstRec));
+      p.end();
+    }
+  }
+  rst_rec_t chk;
+  memset(&chk, 0, sizeof(chk));
+  size_t rd = 0;
+  {
+    Preferences q;   /* 注意：这里要用读写模式（true=只读）打开，只读模式下
+                      * 刚写完的命名空间会 getBytes 返回 0（实测），回读校验会假报警 */
+    if (q.begin("rsthist", false)) {
+      rd = q.getBytes("rec", &chk, sizeof(chk));
+      q.end();
+    }
+  }
+  bool ok = (wr == sizeof(g_rstRec)) && (rd == sizeof(g_rstRec)) &&
+            (memcmp(&chk, &g_rstRec, sizeof(chk)) == 0);
+  Serial.printf("[boot] rsthist write %s (wr=%u rd=%u want=%u)\n",
+                ok ? "OK" : "FAIL", (unsigned)wr, (unsigned)rd, (unsigned)sizeof(g_rstRec));
+#else
+  (void)g_rstHistBootMs;
+#endif
+}
+/* ==========================================================================
  *  setup / loop
  * ========================================================================== */
 void setup() {
@@ -920,36 +1065,14 @@ void setup() {
   Serial.println();
   Serial.println("=== ble_kb_bridge (USB keyboard -> BLE HID) ===");
 
-  /* ---- 复位原因 ----
-   * 排查「拨一下钮子开关、板子自己重启了」这类问题就看这一行：
-   *   POWERON   = 电源真断过（IP5306 输出被浪涌拖垮/保护打嗝）——冷启动
-   *   BROWNOUT  = 3.3V 轨跌破 ~2.8V（欠压检测器，电源被瞬间拉低）
+  /* ---- 复位原因 + 复位历史 ----
+   * 排查「拔一下充电线、板子自己重启了」这类问题就看这两行：
+   *   POWERON   = 电源真断过（IP5306 输出切换/保护打嗝）——冷启动
+   *   BROWNOUT  = 3.3V 轨跌破 BOD 阈值（本核 level 7，约 3.05~3.14V）——只是被拉低
    *   SW        = 代码里的 esp_restart()（只有「长按 BOOT 3s」和「串口发 c」两处）
    *   DEEPSLEEP = 深睡唤醒（本项目靠 SW2 断电冷启动，正常不会出现）
-   * 其余取值见 esp_reset_reason_t。 */
-  {
-    const char *rr = "UNKNOWN";
-    switch (esp_reset_reason()) {
-      case ESP_RST_UNKNOWN:    rr = "UNKNOWN";     break;
-      case ESP_RST_POWERON:    rr = "POWERON";     break;
-      case ESP_RST_EXT:        rr = "EXT_PIN";     break;
-      case ESP_RST_SW:         rr = "SW_RESTART";  break;
-      case ESP_RST_PANIC:      rr = "PANIC";       break;
-      case ESP_RST_INT_WDT:    rr = "INT_WDT";     break;
-      case ESP_RST_TASK_WDT:   rr = "TASK_WDT";    break;
-      case ESP_RST_WDT:        rr = "WDT";         break;
-      case ESP_RST_DEEPSLEEP:  rr = "DEEPSLEEP";   break;
-      case ESP_RST_BROWNOUT:   rr = "BROWNOUT";    break;
-      case ESP_RST_SDIO:       rr = "SDIO";        break;
-      case ESP_RST_USB:        rr = "USB";         break;
-      case ESP_RST_JTAG:       rr = "JTAG";        break;
-      case ESP_RST_EFUSE:      rr = "EFUSE";       break;
-      case ESP_RST_PWR_GLITCH: rr = "PWR_GLITCH";  break;
-      case ESP_RST_CPU_LOCKUP: rr = "CPU_LOCKUP";  break;
-      default:                 rr = "UNKNOWN";     break;
-    }
-    Serial.printf("[boot] reset reason = %s\n", rr);
-  }
+   * 历史那条是「上次插电脑之后」累积的，拿去对照拔线/插线时机。 */
+  rstHistBoot((uint8_t)esp_reset_reason());
 
   /* ---- RGB 先亮蓝色，表示「上电了」 ---- */
   setRgb(0, 0, 96);
@@ -993,6 +1116,8 @@ void setup() {
 
 void loop() {
   USBHost.task(); /* 键盘报告在这里派发到 onUsbReport() */
+
+  rstHistService(); /* 启动 1.5s 后把这次复位原因写进 NVS（只写一次） */
 
   /* 长按 BOOT(GPIO0) 3 秒：清空 ESP32 侧保存的 BLE 绑定并重启。
    * 场景：Windows 里删除了设备，但 ESP32 还留着旧绑定，重连会反复

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2040" height="1120" viewBox="-360 0 2040 1120">
   <title>ESP32-S3 Keyboard → BLE · Wiring Schematic (3PDT 9-pin · only 3 wires cut)</title>
-  <desc>Wireless (A): battery 5V + ESP32 USB host → BLE HID. Center: all poles open. Wired (B): the PC connects straight to the keyboard through the original Type-C jack. Only VBUS/D+/D− are cut; CC1/CC2 get 2×5.1k; GND is never switched. The OLED status display uses 3V3/GND/GPIO9/GPIO8. Board power: IP5306 → SS24 → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port can power the board alone for flashing. A 560µF / 6.3V solid capacitor (storage) sits on the IP5306 5V OUT node to suppress the inrush of the keyboard's 47µF when switching to position A.</desc>
+  <desc>Wireless (A): battery 5V + ESP32 USB host → BLE HID. Center: all poles open. Wired (B): the PC connects straight to the keyboard through the original Type-C jack. Only VBUS/D+/D− are cut; CC1/CC2 get 2×5.1k; GND is never switched. The OLED status display uses 3V3/GND/GPIO9/GPIO8. Board power: IP5306 5V OUT → Q1 (A5SHB-class P-MOS high-side switch, always on: S to 5V OUT, D to SW2, G to GND) → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port can power the board alone for flashing. 560µF across IP5306 5V OUT (absorbs the in-switch inrush), 220µF across ESP32 VIN (HF decoupling). The P-MOS only removes the steady-state drop; it does NOT block reverse feed.</desc>
   <defs>
     <g id="gnd" stroke="#555" stroke-width="2" fill="none">
       <line x1="0" y1="0" x2="0" y2="6"/>
@@ -16,7 +16,7 @@
     <text x="40" y="46" font-size="26" font-weight="bold">ESP32-S3 Keyboard → BLE · Wiring Schematic (3PDT 9-pin · only 3 wires cut)</text>
     <text x="40" y="74" font-size="12" fill="#555">Wireless A: battery 5V + ESP32 USB host → BLE HID   |   Center: all three poles open (transport)   |   Wired B: PC via the original jack into the keyboard</text>
     <text x="40" y="92" font-size="12" fill="#555">Only VBUS / D+ / D− are cut; CC1/CC2 and GND stay intact; CC never passes the switch; all GND symbols are one net</text>
-    <text x="40" y="110" font-size="12" fill="#555">Board power: IP5306 5V → SS24 → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port alone can power the board (flashing)</text>
+    <text x="40" y="110" font-size="12" fill="#555">Board power: IP5306 5V OUT → Q1 (A5SHB P-MOS, always on, ~10mΩ) → SW2 (latching master) → VIN; with SW2 open the CH343 port can power it (flashing)</text>
 
     <!-- ===== Legend ===== -->
     <text x="1360" y="44" font-size="13" font-weight="bold">Legend</text>
@@ -220,7 +220,7 @@
     <!-- ===== keyboard-side filtering ===== -->
     <rect x="1360" y="470" width="300" height="250" rx="10" fill="#fafafa" stroke="#999" stroke-dasharray="6 4"/>
     <text x="1510" y="498" text-anchor="middle" font-size="14" font-weight="bold">Keyboard-side filtering</text>
-    <text x="1510" y="516" text-anchor="middle" font-size="10" fill="#555">near keyboard pads · after the PTC</text>
+    <text x="1510" y="516" text-anchor="middle" font-size="10" fill="#555">near keyboard pads · no PTC on this build</text>
     <text x="1380" y="538" font-size="10" fill="#c62828">keyboard VBUS</text>
     <path d="M1380,552 L1640,552" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <!-- 47µF -->
@@ -257,21 +257,43 @@
     <text x="1600" y="622" text-anchor="middle" font-size="10">10nF MLCC</text>
     <text x="1510" y="648" text-anchor="middle" font-size="10" fill="#555">47µF ≥16V · observe polarity</text>
     <text x="1510" y="666" text-anchor="middle" font-size="10" fill="#555">no 10µF: 47µF + 2×104 + 10nF (4.21)</text>
-    <text x="1510" y="684" text-anchor="middle" font-size="10" fill="#555">total ≤100µF · PTC limiting required</text>
+    <text x="1510" y="684" text-anchor="middle" font-size="10" fill="#555">total ≤100µF · no PTC on this build</text>
     <text x="1510" y="702" text-anchor="middle" font-size="10" fill="#c62828">no caps on D± / SDA/SCL</text>
 
     <!-- ===== trace: battery 5V ===== -->
     <path d="M200,560 L200,470" stroke="#d32f2f" stroke-width="3" fill="none"/>
-    <polygon points="200,432 188,455 212,455" fill="#d32f2f"/>
-    <line x1="186" y1="430" x2="214" y2="430" stroke="#d32f2f" stroke-width="3"/>
-    <path d="M200,430 L200,414" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <!-- Q1: A5SHB (YFW2305A / SI2305 class) P-MOS high-side switch, always on; S at bottom (IP5306 5V OUT), D at top (→SW2→VIN) -->
+    <path d="M200,430 L200,426" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <rect x="168" y="430" width="64" height="34" rx="4" fill="#ffffff" stroke="#c62828" stroke-width="2"/>
+    <text x="200" y="446" text-anchor="middle" font-size="10" font-weight="bold" fill="#c62828">Q1</text>
+    <text x="200" y="458" text-anchor="middle" font-size="9" fill="#c62828">A5SHB P-MOS</text>
+    <path d="M200,464 L200,470" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <text x="238" y="426" font-size="9" fill="#c62828">D → SW2 → VIN</text>
+    <text x="238" y="480" font-size="9" fill="#c62828">S ← IP5306 5V OUT (always on)</text>
+    <text x="238" y="494" font-size="9" fill="#777">G-S 10k removed (saves 0.5mA)</text>
+    <!-- gate tied straight to GND -->
+    <path d="M168,447 L142,447" stroke="#c62828" stroke-width="2" fill="none"/>
+    <path d="M142,447 L142,468" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="142" y="468"/>
+    <text x="132" y="436" text-anchor="end" font-size="9" fill="#c62828">G → GND</text>
+    <path d="M200,426 L200,414" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <circle cx="200" cy="414" r="3" fill="#d32f2f"/>
     <line x1="200" y1="414" x2="220" y2="398" stroke="#d32f2f" stroke-width="3"/>
     <circle cx="200" cy="386" r="3" fill="#d32f2f"/>
     <path d="M200,386 L200,370" stroke="#d32f2f" stroke-width="3" fill="none"/>
+
+    <!-- ===== 220µF across ESP32 VIN ↔ GND (after SW2; added 2026-12-12) ===== -->
+    <circle cx="200" cy="380" r="3.5" fill="#d32f2f"/>
+    <path d="M200,380 L420,380 L420,394" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <line x1="406" y1="394" x2="434" y2="394" stroke="#d32f2f" stroke-width="3"/>
+    <line x1="406" y1="404" x2="434" y2="404" stroke="#d32f2f" stroke-width="3"/>
+    <path d="M420,404 L420,424" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="420" y="424"/>
+    <text x="438" y="392" font-size="10" font-weight="bold" fill="#c62828">220µF / 6.3V solid</text>
+    <text x="438" y="406" font-size="9" fill="#777">ESP32 VIN↔GND (★new)</text>
+    <text x="438" y="420" font-size="9" fill="#777">≠ unplug fix (§17)</text>
     <text x="228" y="398" font-size="11" font-weight="bold" fill="#c62828">SW2 latching master</text>
     <text x="228" y="414" font-size="10" fill="#c62828">off→on = cold-start wake</text>
-    <text x="220" y="452" font-size="11" fill="#c62828">SS24</text>
     <circle cx="200" cy="500" r="4" fill="#d32f2f"/>
     <path d="M200,500 L520,500 L520,320 L560,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
 
@@ -296,7 +318,7 @@
     <path d="M820,320 L855,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <rect x="855" y="312" width="55" height="16" rx="3" fill="#fff" stroke="#d32f2f" stroke-width="2"/>
     <path d="M910,320 L1000,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
-    <text x="882" y="350" text-anchor="middle" font-size="11" fill="#c62828">PTC 0.5A/1.1A</text>
+    <text x="882" y="350" text-anchor="middle" font-size="11" fill="#c62828">PTC (optional · removed)</text>
     <text x="882" y="367" text-anchor="middle" font-size="10" fill="#777">see README 4.14</text>
 
     <!-- ===== trace: jack → SW1 B throw ===== -->
@@ -325,7 +347,7 @@
     <text x="980" y="568" font-size="11">B (wired): D± / VBUS ← PC (via the original jack)</text>
     <text x="980" y="592" font-size="11" fill="#555">switching = replug: host re-enumerates, code must cope</text>
     <text x="980" y="614" font-size="11" fill="#555">the two 5V never meet (break-before-make)</text>
-    <text x="980" y="636" font-size="11" fill="#555">PTC sits keyboard-side and protects both A and B</text>
+    <text x="980" y="636" font-size="11" fill="#555">keyboard VBUS has no PTC on this build (direct wire)</text>
     <text x="980" y="664" font-size="11" fill="#c62828">no keyboard (power/PTC trip) → WS2812 error, do not wait</text>
     <text x="980" y="686" font-size="10" fill="#777">returning from centre repowers and re-enumerates</text>
 
@@ -337,10 +359,10 @@
     <!-- ===== footer notes ===== -->
     <text x="40" y="950" font-size="13" fill="#c62828">★ Only VBUS / D+ / D− are cut; CC1/CC2 and GND stay intact and CC never passes the switch. This build uses an A-to-C cable only, so no Rd is fitted; if you add one, measure CC-to-GND (≈5.1k) before and after cutting.</text>
     <text x="40" y="976" font-size="13" fill="#555">★ Every GND symbol is one net (common ground): battery − / IP5306 / board / keyboard / jack / PC (when wired). The switch cuts VBUS/D+/D− only, never GND.</text>
-    <text x="40" y="1002" font-size="13" fill="#555">★ Board power: IP5306 → SS24 → SW2 (latching master switch) → VIN; with SW2 open the CH343 USB port alone can power flashing, and SS24 blocks back-feed.</text>
+    <text x="40" y="1002" font-size="13" fill="#555">★ Board power: IP5306 5V OUT → Q1 (A5SHB P-MOS, gate to GND = always on, ~10mV drop) → SW2 → VIN. The P-MOS only removes the steady drop and does NOT block reverse feed; reverse feed only happens with CH343 on a PC and SW2 closed — open SW2 when flashing.</text>
     <text x="40" y="1028" font-size="13" fill="#555">★ Flash through the CH343 port; once the firmware takes over the native port it disappears from Device Manager (expected). The C-plug breakout's VBUS pad is left open (NC).</text>
     <text x="40" y="1054" font-size="13" fill="#555">★ Charge only through the IP5306's own port with a 5V/2A charger; the IP5306 draws about 2A, so never charge from a PC data port. With a flat battery, wired mode B still works.</text>
-    <text x="40" y="1080" font-size="13" fill="#555">★ PTC 0.5A: Ihold is about 0.44–0.48A at 30–35°C inside the case, higher again from self-heating under load; measure the full-brightness RGB current first, then either run wireless with the backlight off or fit a 1.1A part (README 4.14 / 4.17).</text>
-    <text x="40" y="1106" font-size="13" fill="#c62828">★ Added storage cap: 560µF / 6.3V solid across IP5306 5V OUT ↔ GND (before SS24, i.e. the same node as SW1 A1); it absorbs the inrush of the keyboard's 47µF when switching to A so the board is not dragged into reset (see DEVLOG §15.7).</text>
+    <text x="40" y="1080" font-size="13" fill="#555">★ Keyboard VBUS has no PTC on this build (direct wire, IP5306 OCP is the backstop). To add one see README 4.14: a 0.5A part is only 0.39–0.43A at 45°C, so full-brightness RGB needs a 1.1A part.</text>
+    <text x="40" y="1106" font-size="13" fill="#c62828">★ Storage: 560µF/6.3V solid across IP5306 5V OUT↔GND (before Q1, same node as SW1 A1) absorbs the 47µF inrush when switching to A (§15.7); 220µF/6.3V solid across ESP32 VIN↔GND (after SW2, ★2026-12-12) is HF decoupling only — it does not fix the unplug glitch (IP5306 path switching, DEVLOG §17).</text>
   </g>
 </svg>

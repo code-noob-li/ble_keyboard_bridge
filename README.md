@@ -45,7 +45,7 @@
   - **A 档（无线）**：电池 5V + ESP32-S3 USB Host 供电，键盘按键经 BLE 发给 PC；
   - **中位**：三刀全断，运输 / 长期存放档；
   - **B 档（有线）**：PC 经原母座直连键盘，ESP32 不参与（进 BIOS、刷键盘固件时用）；
-- 电源用 **IP5306 + 2000mAh 锂电 + SS24**，自锁总电源按钮兼深睡唤醒；
+- 电源用 **IP5306 + 2000mAh 锂电 + P-MOS 防反灌（A5SHB / SI2305 类）**，自锁总电源按钮兼深睡唤醒；
 - 固件跑在 **arduino-esp32 3.3.12（NimBLE 后端）** 上，只额外依赖 **U8g2**。
 
 ---
@@ -95,7 +95,7 @@
 | OLED | SSD1306 128×32，I2C 400kHz，地址 `0x3C`；SDA=**GPIO8**，SCL/SCK=**GPIO9** |
 | RGB 灯 | 板载 WS2812B，固件按 **GPIO48** 驱动（实测正常；连接态绿色默认压到 12/255） |
 | USB Host | 板载原生 USB（GPIO19/20），需短接 OTG 供电焊盘 |
-| 电源 | IP5306（常开版）+ 2000mAh 锂电 + SS24 + 自锁总电源按钮 |
+| 电源 | IP5306（常开版）+ 2000mAh 锂电 + P-MOS 防反灌（A5SHB / SI2305 类）+ 自锁总电源按钮；ESP32 `VIN` 侧另加 `6.3V 220µF` 固态电容 |
 | 切换 | 3PDT 9 脚 3 档开关（无线 / 全断 / 有线） |
 | 烧录 / 日志 | CH340C 那个 Type-C 口（原生口被 TinyUSB Host 占用，不能烧录） |
 
@@ -103,9 +103,25 @@
 
 [![接线原理图](assets/wiring.svg)](assets/wiring.svg)
 
+整理后的引脚对应、电源节点和 BOM 见 [`docs/WIRING_TABLE.md`](docs/WIRING_TABLE.md)。
+
 > **2026-12-07 更新**：图上 IP5306 的 `5V OUT` 节点多并了一颗 **560µF / 6.3V 固态**
 > （接在 SS24 之前，也就是 SW1 A1 掷的同一个节点），用来吸收拨到蓝牙档时键盘侧 47µF 的合闸浪涌，
 > 避免共用 5V 轨被拖垮导致板子复位。前因后果见 [`docs/DEVLOG.md` §15](docs/DEVLOG.md)。
+
+> **2026-12-12 硬件更新（豆包添加）**：实测边充边用、BLE 连接/息屏唤醒等瞬态负载下，原 **SS24**
+> 肖特基二极管压降会让 ESP32 供电偏低并触发重启/断连；现已**移除 SS24**，改用丝印 **A5SHB**
+> （SI2305 类 P 沟道 MOSFET）做高边防反灌。接法为：IP5306 `5V OUT` → MOS `S`，MOS `D` →
+> ESP32 `VIN`，MOS `G` → 公共 `GND`，`G-S` 并 `10kΩ`。另在 ESP32 `VIN` 与 `GND` 之间加
+> **6.3V 220µF 固态电容**，用于吸收 BLE 瞬态电流和拔充电线时的短时跌落。详细记录见
+> [`docs/DEVLOG.md` §16](docs/DEVLOG.md)。
+
+> **2026-12-12 深夜补（根因已定位）**：拔充电线那一下重启，**不是电容不够**——IP5306 边充边放时 `VOUT`
+> 走的是 `VIN` 直通（所以只有 4.5–4.7V），拔线要切到电池升压，切换期间 `VOUT` 会**断一下**；
+> 现在整条 5V 轨共 780µF，0.2A 下只能撑 **3.9ms**，要撑 50ms 得 **10000µF**（别人 4700µF 实测也无效）。
+> P-MOS 只治「常态压降」，治不了「换路断流」。**治本做法是把充电从 IP5306 上摘出去**
+> （USB-C → TP4056 → 电池，IP5306 的 VIN 断开、只做升压）；继续堆电容这条路请放弃。
+> 详见 [`docs/DEVLOG.md` §17](docs/DEVLOG.md) 与 [`docs/WIRING_TABLE.md`](docs/WIRING_TABLE.md) 第 7 节。
 
 > 另一版 AI 审阅稿：[`assets/qwen-wiring.svg`](assets/qwen-wiring.svg)。
 
@@ -237,6 +253,7 @@ arduino-esp32 3.3.12 的 NimBLE BLE 库会把「与已有特征值同 UUID」的
 | `tools/calc_oled_caps.py` | I2C 上拉/上升时间/电容选型计算 | Python 3 |
 | `tools/calc_ptc_cc.py` | PTC 温度降额、Type-C CC/Rd 计算 | Python 3 |
 | `tools/calc_rgb_and_inrush.py` | WS2812 亮度/电流换算；键盘 VBUS 合闸浪涌、5V 轨跌落余量、所需储能电容/软启动计算 | Python 3 |
+| `tools/calc_pwr_glitch.py` | IP5306 换路断流的能量账：现有 780µF 能撑几毫秒、要撑 T 毫秒需多大电容、VIN/3V3 门限（`DEVLOG` §17 的数字来源） | Python 3 |
 
 `preview_oled.py` / `calc_font_widths.py` 需要 U8g2 源码里的 `u8g2_fonts.c`：
 
@@ -281,10 +298,14 @@ Windows 只在 LED 状态**变化**时下发，刚连上时不会主动推一次
    不打的话 arduino-esp32 3.3.12 会把输出报告特征值丢掉（句柄 `0xFFFF`），Windows 就永远不下发灯态；
    补丁后还要在 Windows 里删除旧配对重连；
 6. **拨 3PDT 到蓝牙档时可能让板子复位**（硬件层面，固件避免不了）：键盘 VBUS 上并着约 47µF，
-   而板子和键盘共用 IP5306 那颗 5V 轨（板子经 SS24 + 总电源开关），合闸瞬间的浪涌可能把 IP5306
+   而板子和键盘共用 IP5306 那颗 5V 轨（板子经 P-MOS 防反灌 + 总电源开关），合闸瞬间的浪涌可能把 IP5306
    拖进过流保护 → 整条轨掉一下 → 冷启动。缓解办法（IP5306 输出并 470~1000µF、键盘 VBUS 加
    P-MOS 软启动）和实测数据见 [`docs/DEVLOG.md` §15](docs/DEVLOG.md)；开机日志的
-   `[boot] reset reason` 可用来判断这次是掉电还是代码重启；
+   `[boot] reset reason` 可用来判断这次是掉电还是代码重启。2026-12-12 已将板侧 SS24 替换为
+   A5SHB/SI2305 类 P-MOS，并在 ESP32 `VIN` 加 6.3V 220µF 固态电容，详见
+   [`docs/DEVLOG.md` §16](docs/DEVLOG.md)；
+   拔充电线那一下重启是**另一个病因**（IP5306 换路断流，不是电容不够），见
+   [`docs/DEVLOG.md` §17](docs/DEVLOG.md)：继续堆电容无效，治本是把充电从 IP5306 上摘出去。
 7. **红色电源灯、CH340 收发蓝灯不可控**：前者硬连 3.3V，后者由串口数据驱动；
 8. **OLED 第三屏第二行 126px**：接近 128px 屏宽上限，两侧各 1px 余量；
 9. **不是安全产品**：没有安全元件；BLE 链路有加密，但不要用它输入高敏感信息。
@@ -363,3 +384,15 @@ Windows 只在 LED 状态**变化**时下发，刚连上时不会主动推一次
   `docs/DEVLOG.md` 新增 §14（接线时 5V 误入 GPIO14 的事件与验证）和 §15（「拨 3PDT 到蓝牙档
   板子自己重启」的完整根因：键盘 VBUS 输入电容浪涌打在共用 5V 轨上，以及缓解方案与实测数据）。
   新增工具 `tools/calc_rgb_and_inrush.py`。
+- **2026-12-12（豆包添加）**：移除 ESP32 供电路径上的 **SS24**，改用丝印 **A5SHB**（SI2305 类
+  P-MOSFET）做高边防反灌；ESP32 `VIN` 增加 **6.3V 220µF 固态电容**。实测边充边用、BLE 连接和
+  OLED 息屏唤醒时不再因 SS24 压降导致重启/断连；拔充电线瞬间仍可能有一次重启，待继续观察。
+  详见 [`docs/DEVLOG.md` §16](docs/DEVLOG.md)。
+
+- **2026-12-12（深夜）**：定位「拔 IP5306 充电线 → ESP32 重启」的根因：IP5306 在「`VIN` 直通
+  （4.5–4.7V）」与「电池升压（5.1V）」之间换路时 `VOUT` 会断流；算清电容救不了（780µF 仅 3.9ms，
+  50ms 要 10000µF），给出治本方案（独立充电板 TP4056，IP5306 的 VIN 断开）。固件按原样保留
+  单行 `[boot] reset reason`（曾加过 NVS 复位历史，实测这块 NVS 写不进、已回退）；
+  `docs/DEVLOG.md` 新增 §17，新增 [`docs/WIRING_TABLE.md`](docs/WIRING_TABLE.md) 与
+  [`tools/calc_pwr_glitch.py`](tools/calc_pwr_glitch.py)。
+  详见 [`docs/DEVLOG.md` §16](docs/DEVLOG.md)。

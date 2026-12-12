@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="2040" height="1120" viewBox="-360 0 2040 1120">
   <title>ESP32-S3 键盘改蓝牙 · 接线原理图（3PDT 9脚3档 · 保留原母座 · 只截3线）</title>
-  <desc>无线(A)：电池 5V + ESP32 USB Host → BLE HID；中位：全断；有线(B)：PC 经原 Type-C 母座直连键盘。只断 VBUS/D+/D− 三根，CC1/CC2 补 2×5.1k，GND 不切。OLED 状态屏接 3V3/GND/GPIO9/GPIO8。板子供电：IP5306 → SS24 → SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口 USB 可单独供电烧录。IP5306 的 5V OUT 节点另并一颗 560µF / 6.3V 固态（储能），抑制拨到 A 档时键盘侧 47µF 的合闸浪涌。</desc>
+  <desc>无线(A)：电池 5V + ESP32 USB Host → BLE HID；中位：全断；有线(B)：PC 经原 Type-C 母座直连键盘。只断 VBUS/D+/D− 三根，CC1/CC2 补 2×5.1k，GND 不切。OLED 状态屏接 3V3/GND/GPIO9/GPIO8。板子供电：IP5306 5V OUT → Q1（A5SHB 类 P-MOS 高边常开：S 接 5V OUT、D 接 SW2、G 接 GND）→ SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口 USB 可单独供电烧录。560µF 并在 IP5306 5V OUT（吸收拨档合闸浪涌），220µF 并在 ESP32 VIN（高频去耦）。P-MOS 只降常态压降、不挡反灌。</desc>
   <defs>
     <g id="gnd" stroke="#555" stroke-width="2" fill="none">
       <line x1="0" y1="0" x2="0" y2="6"/>
@@ -16,7 +16,7 @@
     <text x="40" y="46" font-size="26" font-weight="bold">ESP32-S3 键盘改蓝牙 · 接线原理图（3PDT 9 脚 3 档 · 保留原母座 · 只截 3 线）</text>
     <text x="40" y="74" font-size="12" fill="#555">无线 A 档：电池 5V + ESP32 USB Host → BLE HID　|　中位：三刀全断（运输档）　|　有线 B 档：PC 经原母座直连键盘</text>
     <text x="40" y="92" font-size="12" fill="#555">只断 VBUS / D+ / D− 三根；CC1/CC2 与 GND 不剪、CC 不进开关；所有 GND 符号为同一网络</text>
-    <text x="40" y="110" font-size="12" fill="#555">板子供电：IP5306 5V → SS24 → SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口 USB 可单独给板子供电（烧录）</text>
+    <text x="40" y="110" font-size="12" fill="#555">板子供电：IP5306 5V OUT → Q1（A5SHB P-MOS，常开、~10mΩ）→ SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口可单独供电（烧录）</text>
 
     <!-- ===== 图例 ===== -->
     <text x="1360" y="44" font-size="13" font-weight="bold">图例</text>
@@ -220,7 +220,7 @@
     <!-- ===== 键盘侧滤波 ===== -->
     <rect x="1360" y="470" width="300" height="250" rx="10" fill="#fafafa" stroke="#999" stroke-dasharray="6 4"/>
     <text x="1510" y="498" text-anchor="middle" font-size="14" font-weight="bold">键盘侧滤波</text>
-    <text x="1510" y="516" text-anchor="middle" font-size="10" fill="#555">靠近键盘焊点 · 在 PTC 之后</text>
+    <text x="1510" y="516" text-anchor="middle" font-size="10" fill="#555">靠近键盘焊点 · 本机 PTC 已拆（VBUS 直连）</text>
     <text x="1380" y="538" font-size="10" fill="#c62828">键盘 VBUS</text>
     <path d="M1380,552 L1640,552" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <!-- 47µF -->
@@ -257,25 +257,47 @@
     <text x="1600" y="622" text-anchor="middle" font-size="10">10nF 独石</text>
     <text x="1510" y="648" text-anchor="middle" font-size="10" fill="#555">47µF ≥16V · 有极性件别接反</text>
     <text x="1510" y="666" text-anchor="middle" font-size="10" fill="#555">10µF 不买：47µF + 2×104 + 10nF（4.21）</text>
-    <text x="1510" y="684" text-anchor="middle" font-size="10" fill="#555">总量 ≤100µF · 必须配 PTC 限流</text>
+    <text x="1510" y="684" text-anchor="middle" font-size="10" fill="#555">总量 ≤100µF · 本机无 PTC</text>
     <text x="1510" y="702" text-anchor="middle" font-size="10" fill="#c62828">D± / SDA/SCL 上禁止并电容</text>
 
     <!-- ===== 走线：电池 5V ===== -->
     <path d="M200,560 L200,470" stroke="#d32f2f" stroke-width="3" fill="none"/>
-    <polygon points="200,432 188,455 212,455" fill="#d32f2f"/>
-    <line x1="186" y1="430" x2="214" y2="430" stroke="#d32f2f" stroke-width="3"/>
-    <path d="M200,430 L200,414" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <!-- Q1：A5SHB（YFW2305A / SI2305 类）P-MOS 高边常开开关；S 在下（IP5306 5V OUT侧），D 在上（→SW2→VIN） -->
+    <path d="M200,430 L200,426" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <rect x="168" y="430" width="64" height="34" rx="4" fill="#ffffff" stroke="#c62828" stroke-width="2"/>
+    <text x="200" y="446" text-anchor="middle" font-size="10" font-weight="bold" fill="#c62828">Q1</text>
+    <text x="200" y="458" text-anchor="middle" font-size="9" fill="#c62828">A5SHB P-MOS</text>
+    <path d="M200,464 L200,470" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <text x="238" y="426" font-size="9" fill="#c62828">D → SW2 → VIN</text>
+    <text x="238" y="480" font-size="9" fill="#c62828">S ← IP5306 5V OUT（常开）</text>
+    <text x="238" y="494" font-size="9" fill="#777">原 G-S 10k 已剪（省 0.5mA）</text>
+    <!-- 栅极直连 GND（原 G-S 10k 已剪：常耗 0.5mA） -->
+    <path d="M168,447 L142,447" stroke="#c62828" stroke-width="2" fill="none"/>
+    <path d="M142,447 L142,468" stroke="#555" stroke-width="2" fill="none"/>
+    <use href="#gnd" x="142" y="468"/>
+    <text x="132" y="436" text-anchor="end" font-size="9" fill="#c62828">G → GND</text>
+    <path d="M200,426 L200,414" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <circle cx="200" cy="414" r="3" fill="#d32f2f"/>
     <line x1="200" y1="414" x2="220" y2="398" stroke="#d32f2f" stroke-width="3"/>
     <circle cx="200" cy="386" r="3" fill="#d32f2f"/>
     <path d="M200,386 L200,370" stroke="#d32f2f" stroke-width="3" fill="none"/>
+
+    <!-- ===== 220µF：ESP32 VIN ↔ GND（SW2 之后；★2026-12-12 新增） ===== -->
+    <circle cx="200" cy="380" r="3.5" fill="#d32f2f"/>
+    <path d="M200,380 L420,380 L420,394" stroke="#d32f2f" stroke-width="3" fill="none"/>
+    <line x1="406" y1="394" x2="434" y2="394" stroke="#d32f2f" stroke-width="3"/>
+    <line x1="406" y1="404" x2="434" y2="404" stroke="#d32f2f" stroke-width="3"/>
+    <path d="M420,404 L420,424" stroke="#555" stroke-width="2.5" fill="none"/>
+    <use href="#gnd" x="420" y="424"/>
+    <text x="440" y="392" font-size="10" font-weight="bold" fill="#c62828">220µF / 6.3V 固态</text>
+    <text x="438" y="406" font-size="9" fill="#777">ESP32 VIN ↔ GND（★新增）</text>
+    <text x="438" y="420" font-size="9" fill="#777">★ 对拔线断流无效</text>
     <text x="228" y="398" font-size="11" font-weight="bold" fill="#c62828">SW2 总电源（自锁）</text>
     <text x="228" y="414" font-size="10" fill="#c62828">断开→上电 = 冷启动唤醒</text>
-    <text x="220" y="452" font-size="11" fill="#c62828">SS24</text>
     <circle cx="200" cy="500" r="4" fill="#d32f2f"/>
     <path d="M200,500 L520,500 L520,320 L560,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
 
-    <!-- ===== 新增：560µF 储能，并在 IP5306 的 5V OUT（SS24 之前，与 SW1 A1 同一节点） ===== -->
+    <!-- ===== 新增：560µF 储能，并在 IP5306 的 5V OUT（Q1 之前，与 SW1 A1 同一节点） ===== -->
     <path d="M200,500 L150,500" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <path d="M150,500 L150,506" stroke="#d32f2f" stroke-width="2.5" fill="none"/>
     <line x1="134" y1="506" x2="166" y2="506" stroke="#d32f2f" stroke-width="3"/>
@@ -296,7 +318,7 @@
     <path d="M820,320 L855,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
     <rect x="855" y="312" width="55" height="16" rx="3" fill="#fff" stroke="#d32f2f" stroke-width="2"/>
     <path d="M910,320 L1000,320" stroke="#d32f2f" stroke-width="3" fill="none"/>
-    <text x="882" y="350" text-anchor="middle" font-size="11" fill="#c62828">PTC 0.5A/1.1A</text>
+    <text x="882" y="350" text-anchor="middle" font-size="11" fill="#c62828">PTC（可选 · 本机已拆）</text>
     <text x="882" y="367" text-anchor="middle" font-size="10" fill="#777">见 README 4.14</text>
 
     <!-- ===== 走线：母座 → SW1 B 掷 ===== -->
@@ -325,7 +347,7 @@
     <text x="980" y="568" font-size="11">B 档（有线）：D± / VBUS ← PC（经原母座）</text>
     <text x="980" y="592" font-size="11" fill="#555">切档 = 拔插：Host 会重枚举，固件要处理</text>
     <text x="980" y="614" font-size="11" fill="#555">两个 5V 永不同时接上（先断后合）</text>
-    <text x="980" y="636" font-size="11" fill="#555">PTC 在键盘侧，A/B 两档都受保护</text>
+    <text x="980" y="636" font-size="11" fill="#555">键盘 VBUS 本机已拆 PTC（铜线直连）</text>
     <text x="980" y="664" font-size="11" fill="#c62828">键盘缺席（断电/跳闸）→ WS2812 报错，别死等枚举</text>
     <text x="980" y="686" font-size="10" fill="#777">中位拨回后键盘重新上电、重新枚举</text>
 
@@ -337,10 +359,10 @@
     <!-- ===== 底部提示 ===== -->
     <text x="40" y="950" font-size="13" fill="#c62828">★ 只断 VBUS / D+ / D− 三根；CC1/CC2 与 GND 不剪、CC 不进开关。本项目有线只走 A-C 线，Rd 不补（若补，剪线前后各测一次 CC 对 GND ≈5.1k）。</text>
     <text x="40" y="976" font-size="13" fill="#555">★ 所有 GND 符号为同一网络（共地）：电池− / IP5306 / 板 / 键盘 / 母座 / PC（有线时）。开关只切 VBUS/D+/D−，绝不切 GND。</text>
-    <text x="40" y="1002" font-size="13" fill="#555">★ 板子供电：IP5306 → SS24 → SW2（自锁总电源）→ VIN；SW2 断开时 CH343 口 USB 可单独供电烧录，SS24 阻止反灌。</text>
+    <text x="40" y="1002" font-size="13" fill="#555">★ 板子供电：IP5306 5V OUT → Q1（A5SHB P-MOS，栅极接 GND = 常开，压降 ~10mV）→ SW2 → VIN。P-MOS 只降常态压降、**不挡反灌**：反灌只出现在「CH343 接 PC 且 SW2 闭合」时，断电烧录请把 SW2 拨断。</text>
     <text x="40" y="1028" font-size="13" fill="#555">★ 烧录走 CH343 口；固件接管原生口后该口不再出现在设备管理器（正常现象）。C 公头焊线板 VBUS 焊盘悬空 NC。</text>
     <text x="40" y="1054" font-size="13" fill="#555">★ 充电只用 IP5306 独立充电口接 5V/2A 充电头；IP5306 硬抽约 2A，绝不用 PC 数据口充。电池没电时 B 档仍有线可用。</text>
-    <text x="40" y="1080" font-size="13" fill="#555">★ PTC 0.5A：壳内 30–35℃ 时 Ihold 约 0.44–0.48A，但带载自热会再顶高；先量 RGB 全开电流，超标就「无线关背光」或换 1.1A（README 4.14 / 4.17）。</text>
-    <text x="40" y="1106" font-size="13" fill="#c62828">★ 新增储能 C：560µF / 6.3V 固态，并在 IP5306 的 5V OUT ↔ GND（SS24 之前，也就是 SW1 A1 掷的同一个节点）；吸收拨到 A 档时键盘 47µF 的合闸浪涌，避免板子被拖到复位（详见开发记录 §15.7）。</text>
+    <text x="40" y="1080" font-size="13" fill="#555">★ 键盘 VBUS 本机已拆 PTC（铜线直连，靠 IP5306 过流保护兜底）。要补装按 README 4.14：0.5A 件在 45℃ 只剩 0.39–0.43A，RGB 全开得换 1.1A。</text>
+    <text x="40" y="1106" font-size="13" fill="#c62828">★ 储能 C：560µF/6.3V 固态并在 IP5306 5V OUT↔GND（Q1 之前、SW1 A1 同节点），吸收拨到 A 档时键盘 47µF 的合闸浪涌（§15.7）；220µF/6.3V 固态并在 ESP32 VIN↔GND（SW2 之后、★2026-12-12 新增），做高频去耦 —— 对「拔充电线断流」无效，那是 IP5306 换路（DEVLOG §17）。</text>
   </g>
 </svg>
