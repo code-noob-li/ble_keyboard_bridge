@@ -36,7 +36,7 @@ This is a personal experimental keyboard modification:
   - **Wireless:** battery-powered ESP32-S3 acts as USB host; key reports are sent to the PC over BLE.
   - **Center:** all three poles are disconnected for transport or storage.
   - **Wired:** the PC connects directly to the keyboard through its original receptacle; the ESP32 is bypassed (useful for BIOS/UEFI or keyboard firmware updates).
-- Power uses an **IP5306, 2000mAh Li-ion battery, and SS24 diode**. A latching master power button also provides the cold power cycle used to restart after deep sleep.
+- Power uses an **IP5306, 2000mAh Li-ion battery, and an A5SHB P-MOS** (a low-drop high-side switch since 2026-12-12; it replaced the earlier SS24 diode). A latching master power button also provides the cold power cycle used to restart after deep sleep.
 - Firmware uses **arduino-esp32 3.3.12** with the NimBLE backend and **U8g2** as its only additional library.
 
 ## Features

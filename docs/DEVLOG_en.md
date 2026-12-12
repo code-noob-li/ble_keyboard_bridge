@@ -10,6 +10,12 @@ The ESP32-S3 firmware is operational with USB keyboard input forwarded as BLE HI
 
 The 2026-12-07 hardware update added a 560µF / 6.3V solid capacitor to the IP5306 5V output node, upstream of the SS24 diode, to help absorb keyboard VBUS inrush when switching to wireless mode. See §15 below.
 
+The 2026-12-12 hardware update replaced that SS24 diode with an **A5SHB P-MOS** (≈10mV drop instead of 0.25–0.3V)
+and added a **220µF** solid capacitor at ESP32 `VIN`; this removed the crashes/OLED dropouts seen while charging
+and using the keyboard (see §8). One behavior remains: **unplugging the IP5306 charger still resets the board once**,
+because the chip breaks its output while swapping from `VIN` pass-through to battery boost; capacitors cannot bridge
+it and the countermeasure is a separate charger (§9). Accepted for now as electrically harmless.
+
 ## 1. Confirmed platform details
 
 ### Toolchain and USB Host
@@ -104,7 +110,7 @@ The 2026-12-07 update added a **560µF / 6.3V solid capacitor** to the IP5306 5V
 
 No GPIO, timer, or switch wake source is configured. Deep sleep ends only after a reset/power cycle. The apparent behavior where switching to wireless sometimes seemed to wake the board was associated with the same power disturbance described above and is not a supported wake feature. For reliable restart, cycle the master power supply. A future design that wakes based on switch position would require an explicit hardware mode signal or power-control change.
 
-## 7. Historical status snapshot
+## 7. Historical status snapshot (through 2026-12-07)
 
 The original log records development across 2026-12-04 through 2026-12-07: USB Host and BLE HID bring-up, transmit-power verification, OLED animation and pet UI, HID LED report fixes, BLE library patching, and investigation of switching transients. Older sections include hypotheses that were later superseded; use the original Chinese log if the exact chronological reasoning or every intermediate test result is needed.
 
